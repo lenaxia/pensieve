@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useInsessionControls } from "./use-insession-controls";
 import { QueryKeys } from "../../query-keys";
 import { recorderIpcApi } from "../api";
-import { RecordingMeta } from "../../types";
+import { RecordingMeta, RecordingStartInit } from "../../types";
 
 export const useIpcInsessionControls: typeof useInsessionControls = () => {
   const recorderIpcState = useQuery({
@@ -14,6 +14,8 @@ export const useIpcInsessionControls: typeof useInsessionControls = () => {
     // TODO rename to props of RecordingIpcEvents for consistency
     onAddTimestampedNote: () => recorderIpcApi.sendEvent("addTimestampedNote"),
     onAbort: () => recorderIpcApi.sendEvent("abort"),
+    onStartRecording: (init?: RecordingStartInit) =>
+      recorderIpcApi.sendEvent("start", init),
     isPaused: recorderIpcState.data?.isPaused ?? false,
     pause: () => recorderIpcApi.sendEvent("pause"),
     resume: () => recorderIpcApi.sendEvent("resume"),

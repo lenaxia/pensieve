@@ -4,9 +4,11 @@ import {
   Checkbox,
   CheckboxCards,
   Flex,
+  Select,
   Text,
   TextField,
 } from "@radix-ui/themes";
+import { useQuery } from "@tanstack/react-query";
 import {
   HiChevronDown,
   HiChevronUp,
@@ -14,7 +16,7 @@ import {
   HiOutlineMicrophone,
 } from "react-icons/hi2";
 
-import { forwardRef, useCallback, useEffect, useState } from "react";
+import { FC, forwardRef, useCallback, useEffect, useState } from "react";
 import { useSettings } from "../common/use-settings";
 import { TagInput } from "../common/tag-input";
 import { useTags } from "../common/use-tags";
@@ -22,6 +24,9 @@ import { useRecorderState } from "./state";
 import { MicSelector } from "./mic-selector";
 import { useMicSources } from "./hooks";
 import { RecorderInsession } from "./recorder-insession";
+import { calendarApi } from "../api";
+import { QueryKeys } from "../../query-keys";
+import { OutlookMeeting } from "../../types";
 import styles from "./recorder.module.css";
 
 const toTimeInputValue = (date: Date) => {
@@ -34,6 +39,76 @@ const getDefaultAutoEndTime = () => {
   const defaultEnd = new Date();
   defaultEnd.setHours(defaultEnd.getHours() + 1, 0, 0, 0);
   return toTimeInputValue(defaultEnd);
+};
+
+const toMeetingLabel = (meeting: OutlookMeeting) =>
+  `${new Date(meeting.start).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  })} — ${meeting.subject}`;
+
+const OutlookMeetingSelector: FC = () => {
+  const { setMeta } = useRecorderState();
+  const { data: meetings } = useQuery({
+    queryKey: [QueryKeys.Calendar, "meetings"],
+    queryFn: () =>
+      calendarApi.getUpcomingMeetings({
+        lookbackMinutes: 0,
+        lookaheadMinutes: 120,
+      }),
+  });
+
+  const selectedEventId = useRecorderState(
+    (s) => s.meta?.calendarEvent?.eventId,
+  );
+
+  return (
+    <Box mx="3" mb="4">
+      <Select.Root
+        value={selectedEventId ?? ""}
+        onValueChange={(value) => {
+          if (value === "clear") {
+            setMeta({ attendees: [], calendarEvent: undefined });
+            return;
+          }
+          const meeting = meetings?.find((m) => m.eventId === value);
+          if (!meeting) return;
+          setMeta({
+            name: meeting.subject,
+            attendees: meeting.attendees,
+            calendarEvent: {
+              eventId: meeting.eventId,
+              subject: meeting.subject,
+              organizer: meeting.organizer,
+              start: meeting.start,
+              end: meeting.end,
+              joinUrl: meeting.joinUrl,
+            },
+          });
+        }}
+      >
+        <Select.Trigger
+          placeholder="Fill from Outlook calendar…"
+          aria-label="Fill recording details from an Outlook meeting"
+        />
+        <Select.Content>
+          {(meetings ?? []).map((meeting) => (
+            <Select.Item key={meeting.eventId} value={meeting.eventId}>
+              {toMeetingLabel(meeting)}
+            </Select.Item>
+          ))}
+          {(meetings ?? []).length > 0 && (
+            <Select.Item value="clear">Clear meeting selection</Select.Item>
+          )}
+        </Select.Content>
+      </Select.Root>
+      {(meetings ?? []).length === 0 && (
+        <Text as="div" size="1" color="gray" mt="1">
+          No upcoming Outlook meetings found in the next two hours.
+        </Text>
+      )}
+    </Box>
+  );
 };
 
 export const Recorder = forwardRef<HTMLDivElement>((_, ref) => {
@@ -121,6 +196,16 @@ export const Recorder = forwardRef<HTMLDivElement>((_, ref) => {
         mx="3"
         my="4"
       />
+
+      {settings?.calendar?.enabled && <OutlookMeetingSelector />}
+
+      {meta?.calendarEvent && (
+        <Text as="div" size="1" color="gray" mx="3" mb="4">
+          Invitees:{" "}
+          {(meta.attendees ?? []).map((a) => a.name || a.email).join(", ") ||
+            "none"}
+        </Text>
+      )}
 
       <Box mx="3" mb="4">
         <TagInput

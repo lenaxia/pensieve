@@ -18,6 +18,7 @@ import { FfmpegSettings } from "./ffmpeg-settings";
 import { SummarySettings } from "./summary-settings";
 import { ChatSettings } from "./chat-settings";
 import { EmbeddingSettings } from "./embedding-settings";
+import { CalendarSettings } from "./calendar-settings";
 import { McpSettings } from "./mcp-settings";
 import { HooksSettings } from "./hooks-settings";
 import { AboutSettings } from "./about-settings";
@@ -80,6 +81,7 @@ export const SettingsScreen: FC = () => {
                 <SummarySettings />
                 <ChatSettings />
                 <EmbeddingSettings />
+                <CalendarSettings />
                 <McpSettings />
                 <HooksSettings />
                 <AboutSettings />

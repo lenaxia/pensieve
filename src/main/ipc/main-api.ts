@@ -3,6 +3,7 @@ import path from "path";
 import * as settings from "../domain/settings";
 import * as screenshot from "../domain/screenshot";
 import { mcpServer } from "../domain/mcp";
+import * as calendarScheduler from "../domain/calendar-scheduler";
 import {
   getAudioServerPort,
   getAudioServerSecret,
@@ -65,9 +66,11 @@ export const mainApi = {
   saveSettings: async (...args: Parameters<typeof settings.saveSettings>) => {
     await settings.saveSettings(...args);
     await mcpServer.syncFromSettings();
+    await calendarScheduler.syncFromSettings();
   },
   resetSettings: async () => {
     await settings.reset();
     await mcpServer.syncFromSettings();
+    await calendarScheduler.syncFromSettings();
   },
 };

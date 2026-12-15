@@ -5,6 +5,7 @@ export enum SettingsTab {
   Summary = "summary",
   Chat = "chat",
   Embeddings = "embeddings",
+  Calendar = "calendar",
   Mcp = "mcp",
   Hooks = "hooks",
   About = "about",

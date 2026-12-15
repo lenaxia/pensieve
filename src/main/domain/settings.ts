@@ -21,6 +21,15 @@ const getEmbeddingSettingsSignature = (settings: Settings) => {
     });
   }
 
+  if (settings.embeddings.provider === "bedrock") {
+    return JSON.stringify({
+      provider: "bedrock",
+      model: settings.embeddings.models.bedrock,
+      region: settings.providers.bedrock.region,
+      profile: settings.providers.bedrock.profile,
+    });
+  }
+
   return JSON.stringify({
     provider: "openai",
     model: settings.embeddings.models.openai,
@@ -90,6 +99,12 @@ const normalizeSettings = (rawSettings: unknown): Settings => {
           raw.embeddings?.providerConfig?.openai?.configuration?.baseURL ??
           merged.providers.openai.baseURL,
       },
+      bedrock: {
+        region:
+          raw.providers?.bedrock?.region ?? merged.providers.bedrock.region,
+        profile:
+          raw.providers?.bedrock?.profile ?? merged.providers.bedrock.profile,
+      },
     },
     llm: {
       enabled: merged.llm.enabled,
@@ -105,6 +120,7 @@ const normalizeSettings = (rawSettings: unknown): Settings => {
           raw.llm?.models?.openai ??
           raw.llm?.providerConfig?.openai?.chatModel?.model ??
           merged.llm.models.openai,
+        bedrock: raw.llm?.models?.bedrock ?? merged.llm.models.bedrock,
       },
     },
     chat: {
@@ -121,6 +137,7 @@ const normalizeSettings = (rawSettings: unknown): Settings => {
           raw.llm?.models?.openai ??
           raw.llm?.providerConfig?.openai?.chatModel?.model ??
           merged.chat.models.openai,
+        bedrock: raw.chat?.models?.bedrock ?? merged.chat.models.bedrock,
       },
     },
     embeddings: {
@@ -135,8 +152,11 @@ const normalizeSettings = (rawSettings: unknown): Settings => {
           raw.embeddings?.models?.openai ??
           raw.embeddings?.providerConfig?.openai?.model ??
           merged.embeddings.models.openai,
+        bedrock:
+          raw.embeddings?.models?.bedrock ?? merged.embeddings.models.bedrock,
       },
     },
+    calendar: merged.calendar,
     mcp: {
       enabled: merged.mcp.enabled,
       port: normalizePort(raw.mcp?.port, merged.mcp.port),

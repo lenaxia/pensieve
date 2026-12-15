@@ -19,11 +19,13 @@ import { windowsApi } from "./main/ipc/windows-api";
 import { recorderIpcApi } from "./main/ipc/recorder-ipc";
 import { mcpApi } from "./main/ipc/mcp-api";
 import { chatApi } from "./main/ipc/chat-api";
+import { calendarApi } from "./main/ipc/calendar-api";
 import {
   getAudioServerSecret,
   setAudioServerPort,
 } from "./main/domain/audio-server";
 import { mcpServer } from "./main/domain/mcp";
+import * as calendarScheduler from "./main/domain/calendar-scheduler";
 
 const getSessionDataPath = () => {
   const userDataPath = app.getPath("userData");
@@ -81,6 +83,7 @@ app.on("window-all-closed", () => {
 
 app.on("before-quit", () => {
   mcpServer.stop();
+  calendarScheduler.stop();
 });
 
 protocol.registerSchemesAsPrivileged([
@@ -104,6 +107,7 @@ app.whenReady().then(async () => {
   loadIpcInterfaceInMain("recorderIpc", recorderIpcApi);
   loadIpcInterfaceInMain("mcp", mcpApi);
   loadIpcInterfaceInMain("chat", chatApi);
+  loadIpcInterfaceInMain("calendar", calendarApi);
 
   searchIndex.initializeSearchIndex().then(() => {
     log.info("Search index initialized.");
@@ -115,6 +119,7 @@ app.whenReady().then(async () => {
   }
 
   await mcpServer.syncFromSettings();
+  await calendarScheduler.syncFromSettings();
 
   // Start a local HTTP server for audio files
   const audioServer = http.createServer(async (req, res) => {

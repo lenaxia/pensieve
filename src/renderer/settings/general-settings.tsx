@@ -100,6 +100,53 @@ const OllamaProviderSettings: FC = () => {
   );
 };
 
+const BedrockProviderSettings: FC = () => {
+  const form = useFormContext<Settings>();
+
+  return (
+    <>
+      <Heading mt="4rem" as="h2" size="4">
+        AWS Bedrock Settings
+      </Heading>
+      <Text as="p" mb="1rem">
+        These connection settings are shared by all Bedrock-backed features
+        (summarization, chat, embeddings). Pensieve never stores AWS keys:
+        credentials are resolved through the AWS SDK default credential chain,
+        so use a federated session such as AWS SSO (<code>aws sso login</code>),
+        a <code>credential_process</code> (e.g. IAM Roles Anywhere), or web
+        identity federation. Long-lived access keys in environment variables
+        also work but are not recommended.
+      </Text>
+
+      <SettingsTextField
+        label="Region"
+        description="AWS region where Bedrock is enabled, e.g. us-east-1."
+        {...form.register("providers.bedrock.region")}
+      />
+
+      <SettingsTextField
+        label="AWS profile"
+        description="Optional profile name from ~/.aws/config. Leave empty to use the default credential chain."
+        {...form.register("providers.bedrock.profile")}
+      />
+
+      <SettingsField label="Available Models">
+        <Button
+          type="button"
+          variant="surface"
+          onClick={async () => {
+            await mainApi.openWeb(
+              "https://docs.aws.amazon.com/bedrock/latest/userguide/models-supported.html",
+            );
+          }}
+        >
+          Show available models
+        </Button>
+      </SettingsField>
+    </>
+  );
+};
+
 export const GeneralSettings: FC = () => {
   const form = useFormContext<Settings>();
   const confirmReset = useWindowedConfirm(
@@ -145,6 +192,7 @@ export const GeneralSettings: FC = () => {
 
       <OpenAiProviderSettings />
       <OllamaProviderSettings />
+      <BedrockProviderSettings />
     </Tabs.Content>
   );
 };

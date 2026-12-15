@@ -1,6 +1,6 @@
 import { FC, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Box, Flex, Tabs } from "@radix-ui/themes";
+import { Box, Flex, Tabs, Text } from "@radix-ui/themes";
 import { HiMiniPencilSquare, HiOutlineBars3BottomLeft } from "react-icons/hi2";
 import { RiRobot2Line } from "react-icons/ri";
 import { historyDetailsRoute } from "../router/router";
@@ -60,6 +60,21 @@ export const DetailsScreen: FC = () => {
     <Tabs.Root value={tab} onValueChange={setTab} style={{ height: "100%" }}>
       <PageContainer
         title={recording?.name ?? "Untitled Recording"}
+        headerContent={
+          recording?.calendarEvent ? (
+            <Text size="1" color="gray">
+              {new Date(recording.calendarEvent.start).toLocaleString()}
+              {recording.calendarEvent.organizer
+                ? ` · organized by ${recording.calendarEvent.organizer}`
+                : ""}
+              {(recording.attendees?.length ?? 0) > 0
+                ? ` · invitees: ${(recording.attendees ?? [])
+                    .map((a) => a.name || a.email)
+                    .join(", ")}`
+                : ""}
+            </Text>
+          ) : undefined
+        }
         statusButtons={
           <SearchBar
             transcript={transcript}

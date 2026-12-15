@@ -70,6 +70,28 @@ const OpenAiChatSettings: FC = () => {
   );
 };
 
+const BedrockChatSettings: FC = () => {
+  const form = useFormContext<Settings>();
+
+  return (
+    <>
+      <Heading mt="4rem" as="h2" size="4">
+        Bedrock Model
+      </Heading>
+      <Text as="p" mb="1rem">
+        Region and AWS profile settings are configured in General Settings.
+        Credentials are resolved through the AWS SDK default credential chain
+        (e.g. an SSO session), never stored.
+      </Text>
+      <SettingsTextField
+        label="Model ID"
+        description="Bedrock model or inference profile ID, e.g. us.anthropic.claude-sonnet-4-5-20250929-v1:0"
+        {...form.register("chat.models.bedrock")}
+      />
+    </>
+  );
+};
+
 const OllamaChatSettings: FC = () => {
   const form = useFormContext<Settings>();
 
@@ -130,7 +152,10 @@ export const ChatSettings: FC = () => {
             <RadioCards.Root
               defaultValue={form.getValues().chat.provider}
               onValueChange={(value) =>
-                form.setValue("chat.provider", value as "ollama" | "openai")
+                form.setValue(
+                  "chat.provider",
+                  value as "ollama" | "openai" | "bedrock",
+                )
               }
               columns={{ initial: "1", xs: "1", sm: "2", md: "3", lg: "6" }}
               mt="1rem"
@@ -147,11 +172,18 @@ export const ChatSettings: FC = () => {
                   <Text>An OpenAI compatible chat API</Text>
                 </Flex>
               </RadioCards.Item>
+              <RadioCards.Item value="bedrock">
+                <Flex direction="column" width="100%">
+                  <Text weight="bold">AWS Bedrock</Text>
+                  <Text>A model hosted on AWS Bedrock</Text>
+                </Flex>
+              </RadioCards.Item>
             </RadioCards.Root>
           </Box>
 
           {form.watch("chat.provider") === "ollama" && <OllamaChatSettings />}
           {form.watch("chat.provider") === "openai" && <OpenAiChatSettings />}
+          {form.watch("chat.provider") === "bedrock" && <BedrockChatSettings />}
         </>
       )}
     </Tabs.Content>

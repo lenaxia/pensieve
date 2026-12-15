@@ -4,6 +4,7 @@ import { useRecorderIpcEvent } from "./use-recorder-ipc-event";
 export const useHostRecorderIpc = () => {
   const controls = useInsessionControls();
 
+  useRecorderIpcEvent("start", controls.onStartRecording);
   useRecorderIpcEvent("addTimestampedNote", controls.onAddTimestampedNote);
   useRecorderIpcEvent("addHighlight", controls.addHighlight);
   useRecorderIpcEvent("addScreenshot", controls.makeScreenshot);

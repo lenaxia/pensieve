@@ -4,7 +4,7 @@ import {
   useStopRecording,
 } from "./state";
 import { useWindowedConfirm, useWindowedPromptText } from "../dialog/context";
-import { RecordingMeta } from "../../types";
+import { RecordingMeta, RecordingStartInit } from "../../types";
 
 export const useInsessionControls = () => {
   const {
@@ -14,6 +14,8 @@ export const useInsessionControls = () => {
     addTimestampedNote,
     addHighlight,
     setMeta,
+    setConfig,
+    startRecording,
     reset,
     meta,
   } = useRecorderState();
@@ -40,10 +42,24 @@ export const useInsessionControls = () => {
     reset();
   };
 
+  const onStartRecording = async (init?: RecordingStartInit) => {
+    if (init?.autoEndTime) {
+      setConfig({
+        autoEndTime: init.autoEndTime,
+        askBeforeAutoEnd: init.askBeforeAutoEnd ?? false,
+      });
+    }
+    if (init?.meta) {
+      setMeta(init.meta);
+    }
+    await startRecording();
+  };
+
   return {
     // TODO rename to props of RecordingIpcEvents for consistency
     onAddTimestampedNote,
     onAbort,
+    onStartRecording,
     isPaused,
     pause,
     resume,

@@ -175,6 +175,58 @@ describe("settings", () => {
     expect(result.chat.models.openai).toBe("chat-openai-model");
   });
 
+  it("normalizes bedrock and calendar settings with defaults", async () => {
+    existsSyncMock.mockReturnValue(true);
+    readJSONMock.mockResolvedValue({});
+
+    const settings = await import("./settings");
+    const result = await settings.getSettings();
+
+    expect(result.providers.bedrock).toEqual({
+      region: "us-east-1",
+      profile: "",
+    });
+    expect(result.calendar).toMatchObject({
+      enabled: false,
+      tenant: "organizations",
+      startBehavior: "prompt",
+      autoEndAtEventEnd: true,
+    });
+    expect(result.llm.models.bedrock).toBeDefined();
+    expect(result.chat.models.bedrock).toBeDefined();
+    expect(result.embeddings.models.bedrock).toBe(
+      "amazon.titan-embed-text-v2:0",
+    );
+  });
+
+  it("persists bedrock and calendar settings updates", async () => {
+    existsSyncMock.mockReturnValue(true);
+    readJSONMock.mockResolvedValue({});
+
+    const settings = await import("./settings");
+
+    await settings.saveSettings({
+      providers: {
+        bedrock: { region: "eu-central-1", profile: "sso-dev" },
+      },
+      llm: { provider: "bedrock" },
+      calendar: { enabled: true, clientId: "ms-client", startBehavior: "auto" },
+    });
+
+    const written = writeJSONMock.mock.calls.at(-1)?.[1] as Record<string, any>;
+
+    expect(written.providers.bedrock).toEqual({
+      region: "eu-central-1",
+      profile: "sso-dev",
+    });
+    expect(written.llm.provider).toBe("bedrock");
+    expect(written.calendar).toMatchObject({
+      enabled: true,
+      clientId: "ms-client",
+      startBehavior: "auto",
+    });
+  });
+
   it("persists partial settings updates and invalidates affected queries", async () => {
     existsSyncMock.mockReturnValue(true);
     readJSONMock.mockResolvedValue({
