@@ -161,6 +161,8 @@ const normalizeSettings = (rawSettings: unknown): Settings => {
       enabled: merged.mcp.enabled,
       port: normalizePort(raw.mcp?.port, merged.mcp.port),
     },
+    useRemoteWhisper: merged.useRemoteWhisper,
+    remoteWhisper: merged.remoteWhisper ?? null,
     ffmpeg: merged.ffmpeg,
     whisper: merged.whisper,
     datahooks: merged.datahooks,

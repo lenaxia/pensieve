@@ -11,6 +11,12 @@ export type RecordingConfig = {
   enableRecordingOverlay?: boolean;
 };
 
+export type RemoteWhisperConfig = {
+  serverUrl: string;
+  authToken?: string;
+  timeout?: number;
+};
+
 export type RecordingData = {
   mic?: ArrayBuffer | null;
   screen?: ArrayBuffer | null;
@@ -213,6 +219,8 @@ export const defaultSettings = {
     noFallback: false,
     language: "auto",
   },
+  useRemoteWhisper: false,
+  remoteWhisper: null as RemoteWhisperConfig | null,
   datahooks: {
     enabled: false,
     features: {

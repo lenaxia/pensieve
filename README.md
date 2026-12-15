@@ -94,6 +94,16 @@ If Pensieve shows warning dialogs about missing dependencies:
 2. Restart Pensieve after installation
 3. Check that the tools are accessible from the terminal
 
+## Remote Whisper server
+
+Transcription can be delegated to a remote Whisper server (for example a
+[whisper-asr-webservice](https://github.com/ahmetoner/whisper-asr-webservice)
+instance) instead of running whisper.cpp locally. Configure the server URL,
+an optional bearer token, and a request timeout in
+*Settings → Audio Transcription → Remote Whisper Server*, and use the
+"Test connection" button to verify reachability. If the remote server fails,
+Pensieve automatically falls back to the local Whisper installation.
+
 ## Issue reporting
 
 If you encounter any issues or bugs with Pensieve, please report them as issue.
