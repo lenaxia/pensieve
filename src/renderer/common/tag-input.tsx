@@ -192,11 +192,17 @@ export const TagInput: FC<TagInputProps> = ({
       </div>
 
       {isFocused && suggestions.length > 0 && (
-        <div className={styles.suggestions} aria-label="Tag suggestions">
+        <div
+          className={styles.suggestions}
+          aria-label="Tag suggestions"
+          role="listbox"
+        >
           {suggestions.map((tag) => (
             <button
               key={tag.name}
               type="button"
+              role="option"
+              aria-selected={false}
               className={styles.suggestionButton}
               aria-label={`Add ${tag.name} tag`}
               title={tag.name}

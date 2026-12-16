@@ -13,6 +13,12 @@ import * as ffmpeg from "./ffmpeg";
 import * as runner from "./runner";
 import * as postprocess from "./postprocess";
 import { getSettings } from "./settings";
+import {
+  RecordingTranscript,
+  RecordingTranscriptItem,
+  RemoteWhisperConfig,
+  Settings,
+} from "../../types";
 
 // Show warning dialog for missing Whisper (macOS only)
 const showWhisperWarning = async () => {
@@ -98,6 +104,101 @@ const getWhisperPath = (): string => {
 
 const whisperPath = getWhisperPath();
 
+type RemoteWhisperResponse = {
+  language?: string;
+  segments?: {
+    start?: string;
+    end?: string;
+    start_offset?: number;
+    end_offset?: number;
+    text?: string;
+    speaker?: string | number;
+  }[];
+};
+
+/**
+ * Maps a remote Whisper server response (whisper-asr-webservice style
+ * segments) to the internal transcript shape.
+ */
+export const mapRemoteWhisperResponse = (
+  response: RemoteWhisperResponse,
+): RecordingTranscript => {
+  const transcriptItems: RecordingTranscriptItem[] = (response.segments ?? [])
+    .filter((segment) => segment.text !== undefined)
+    .map((segment, index) => ({
+      timestamps: {
+        from: segment.start ?? "00:00:00.000",
+        to: segment.end ?? "00:00:00.000",
+      },
+      offsets: {
+        from: segment.start_offset ?? 0,
+        to: segment.end_offset ?? 0,
+      },
+      text: segment.text ?? "",
+      speaker:
+        segment.speaker !== undefined ? String(segment.speaker) : String(index),
+    }));
+
+  return {
+    result: { language: response.language ?? "auto" },
+    transcription: transcriptItems,
+  };
+};
+
+const sendToRemoteWhisper = async (
+  wavFile: string,
+  remoteConfig: RemoteWhisperConfig,
+  whisperConfig: Settings["whisper"],
+): Promise<RecordingTranscript> => {
+  const wavData = await fs.promises.readFile(wavFile);
+  const timeout = Number(remoteConfig.timeout);
+  const requestPayload = {
+    audio: wavData.toString("base64"),
+    encoding: "base64",
+    options: {
+      task: "transcribe",
+      model: whisperConfig.model,
+      language: whisperConfig.language,
+      threads: whisperConfig.threads,
+      processors: whisperConfig.processors,
+      maxContext: whisperConfig.maxContext,
+      maxLen: whisperConfig.maxLen,
+      splitOnWord: whisperConfig.splitOnWord,
+      bestOf: whisperConfig.bestOf,
+      beamSize: whisperConfig.beamSize,
+      audioCtx: whisperConfig.audioCtx,
+      wordThold: whisperConfig.wordThold,
+      entropyThold: whisperConfig.entropyThold,
+      logprobThold: whisperConfig.logprobThold,
+      translate: whisperConfig.translate,
+      diarize: whisperConfig.diarize,
+      noFallback: whisperConfig.noFallback,
+    },
+  };
+
+  const response = await fetch(remoteConfig.serverUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(remoteConfig.authToken
+        ? { Authorization: `Bearer ${remoteConfig.authToken}` }
+        : {}),
+    },
+    body: JSON.stringify(requestPayload),
+    ...(timeout > 0 ? { signal: AbortSignal.timeout(timeout) } : {}),
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      `Remote Whisper server responded with ${response.status} ${response.statusText}`,
+    );
+  }
+
+  return mapRemoteWhisperResponse(
+    (await response.json()) as RemoteWhisperResponse,
+  );
+};
+
 // Initialize Whisper check on module load
 let whisperChecked = false;
 const ensureWhisperAvailable = async () => {
@@ -129,8 +230,37 @@ export const processWavFile = async (
     path.basename(output, path.extname(output)),
   );
   const inputTime = await ffmpeg.getDuration(input);
+  const appSettings = await getSettings();
 
-  const settings = (await getSettings()).whisper;
+  if (appSettings.useRemoteWhisper && appSettings.remoteWhisper?.serverUrl) {
+    try {
+      const transcript = await sendToRemoteWhisper(
+        input,
+        appSettings.remoteWhisper,
+        appSettings.whisper,
+      );
+      await fs.promises.writeFile(output, JSON.stringify(transcript), "utf-8");
+
+      const transcriptItems = transcript.transcription;
+      const totalDuration = Math.max(
+        ...transcriptItems.map((item) => item.offsets.to),
+        1,
+      );
+      for (const item of transcriptItems) {
+        postprocess.setProgress("whisper", item.offsets.to / totalDuration);
+      }
+
+      log.info("Processed Wav File (remote whisper)");
+      return;
+    } catch (error) {
+      log.error(
+        "Error using remote Whisper server, falling back to local processing",
+        error,
+      );
+    }
+  }
+
+  const settings = appSettings.whisper;
   const args = buildArgs({
     _0: input,
     t: settings.threads,

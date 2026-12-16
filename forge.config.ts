@@ -2,7 +2,6 @@ import type { ForgeConfig } from "@electron-forge/shared-types";
 import { MakerSquirrel } from "@electron-forge/maker-squirrel";
 import { MakerZIP } from "@electron-forge/maker-zip";
 import { MakerDeb } from "@electron-forge/maker-deb";
-import { MakerRpm } from "@electron-forge/maker-rpm";
 import { MakerDMG } from "@electron-forge/maker-dmg";
 // import { MakerAppX } from "@electron-forge/maker-appx";
 import { VitePlugin } from "@electron-forge/plugin-vite";
@@ -37,6 +36,10 @@ const config: ForgeConfig = {
     },
     extraResource: "./extra",
     icon: "./extra/icon@8x.ico",
+    // Linux deb/rpm makers expect the binary to be named after the package
+    // name; without this, Packager names it after the productName and the
+    // installers fail to find it.
+    executableName: "pensieve",
   },
   rebuildConfig: {},
   makers: [
@@ -46,7 +49,9 @@ const config: ForgeConfig = {
     }),
     // new MakerAppX({}),
     new MakerZIP({}, ["darwin"]),
-    new MakerRpm({}),
+    // MakerRpm removed: electron-installer-redhat is incompatible with
+    // RPM 4.19+ (Ubuntu 24.04) — %install fails with "cannot stat 'usr/*'".
+    // Re-add once the upstream dependency ships a fix.
     new MakerDeb({}),
     new MakerDMG({
       icon: "./extra/icon@8x.ico",

@@ -37,6 +37,8 @@
     "markbase": "^0.0.6"
   },
   "devDependencies": {
+    "@aws-sdk/credential-provider-node": "^3.972.99",
+    "@azure/msal-node": "^7.2.4",
     "@electron-forge/cli": "^7.3.1",
     "@electron-forge/maker-appx": "^7.3.1",
     "@electron-forge/maker-deb": "^7.3.1",
@@ -50,8 +52,9 @@
     "@electron-forge/publisher-github": "^7.3.1",
     "@electron/fuses": "^1.7.0",
     "@internationalized/date": "^3.5.3",
+    "@langchain/aws": "^1.5.5",
     "@langchain/classic": "^1.0.27",
-    "@langchain/core": "^1.1.38",
+    "@langchain/core": "^1.5.5",
     "@langchain/ollama": "^1.2.6",
     "@langchain/openai": "^1.4.1",
     "@langchain/textsplitters": "^1.0.1",

@@ -2,7 +2,12 @@ import { create } from "zustand";
 import { useCallback } from "react";
 import { historyApi, mainApi, recorderIpcApi, windowsApi } from "../api";
 import { blobToBuffer } from "../../utils";
-import { RecordingConfig, RecordingIpcState, RecordingMeta } from "../../types";
+import {
+  RecordingConfig,
+  RecordingIpcState,
+  RecordingMeta,
+  RecordingStreamName,
+} from "../../types";
 import { createRecorder } from "./create-recorder";
 import { resolveRecordingAutoEndAt } from "./resolve-recording-auto-end";
 
@@ -25,7 +30,16 @@ type RecorderState = {
   addScreenshot: (fileName: string) => void;
 };
 
+const recordingTimesliceMs = 1000;
+
 let scheduledRecordingEndTimeout: ReturnType<typeof setTimeout> | undefined;
+
+type ActiveRecordingStream = {
+  key: string;
+  queues: Record<RecordingStreamName, Promise<void>>;
+};
+
+let activeRecordingStream: ActiveRecordingStream | undefined;
 
 const syncRecorderIpcState = (stateUpdate: Partial<RecorderState>) => {
   const ipcState: Partial<RecordingIpcState> = {};
@@ -56,19 +70,75 @@ const clearScheduledRecordingEnd = () => {
   }
 };
 
-const unpackMediaRecorder = async (
-  recorder: MediaRecorder | null,
-  type = "audio/webm",
-) => {
-  if (!recorder) return Promise.resolve(null);
-  return new Promise<Buffer>((r) => {
-    recorder.stop();
-    // eslint-disable-next-line no-param-reassign
-    recorder.ondataavailable = async (e) => {
-      const blob = new Blob([e.data], { type });
-      r(await blobToBuffer(blob));
-    };
+const stopRecorderIfActive = (recorder: MediaRecorder | null | undefined) => {
+  if (recorder && recorder.state !== "inactive") {
+    try {
+      recorder.stop();
+    } catch {
+      // Recorder was already inactive.
+    }
+  }
+};
+
+/**
+ * Stops a recorder and waits until the `stop` event has fired. Per spec the
+ * final `dataavailable` event is delivered before `stop`, so after this
+ * resolves every chunk — including the last one — has entered the append
+ * queues.
+ */
+const stopRecorderAsync = (
+  recorder: MediaRecorder | null | undefined,
+): Promise<void> => {
+  if (!recorder || recorder.state === "inactive") {
+    return Promise.resolve();
+  }
+
+  return new Promise((resolve) => {
+    recorder.addEventListener("stop", () => resolve(), { once: true });
+    try {
+      recorder.stop();
+    } catch {
+      resolve();
+    }
   });
+};
+
+const flushActiveStream = async () => {
+  if (!activeRecordingStream) return;
+  await Promise.allSettled(Object.values(activeRecordingStream.queues));
+};
+
+const attachChunkStreamer = (
+  recorder: MediaRecorder | null,
+  stream: RecordingStreamName,
+  key: string,
+) => {
+  if (!recorder) return;
+  const target = recorder;
+  target.ondataavailable = (event) => {
+    if (!event.data || event.data.size === 0) return;
+
+    const previous = activeRecordingStream?.queues[stream] ?? Promise.resolve();
+    const next = previous
+      .then(async () => {
+        if (!activeRecordingStream || activeRecordingStream.key !== key) {
+          return;
+        }
+        const buffer = await blobToBuffer(event.data);
+        await historyApi.appendRecordingChunk(
+          key,
+          stream,
+          new Uint8Array(buffer),
+        );
+      })
+      .catch((error) => {
+        console.error(`Failed to append ${stream} recording chunk`, error);
+      });
+
+    if (activeRecordingStream) {
+      activeRecordingStream.queues[stream] = next;
+    }
+  };
 };
 
 const stopRecordingAndSave = async () => {
@@ -76,12 +146,32 @@ const stopRecordingAndSave = async () => {
   const { recorder, meta, reset } = useRecorderState.getState();
   if (!recorder || !meta) return;
 
+  const streamKey = activeRecordingStream?.key;
+  await Promise.all([
+    stopRecorderAsync(recorder.mic),
+    stopRecorderAsync(recorder.screen),
+  ]);
+  await flushActiveStream();
   await reset();
-  await historyApi.saveRecording({
-    mic: await unpackMediaRecorder(recorder.mic),
-    screen: await unpackMediaRecorder(recorder.screen),
-    meta,
-  });
+  await historyApi.saveRecording({ key: streamKey ?? meta.started, meta });
+};
+
+/**
+ * Stops the active recorders and throws away the streamed audio without
+ * saving (used when a recording is aborted).
+ */
+export const discardActiveRecording = async () => {
+  // eslint-disable-next-line @typescript-eslint/no-use-before-define
+  const { recorder } = useRecorderState.getState();
+  await Promise.all([
+    stopRecorderAsync(recorder?.mic),
+    stopRecorderAsync(recorder?.screen),
+  ]);
+  const key = activeRecordingStream?.key;
+  activeRecordingStream = undefined;
+  if (key) {
+    await historyApi.discardRecordingStream(key).catch(() => {});
+  }
 };
 
 const onScheduledRecordingEnd = async () => {
@@ -156,6 +246,19 @@ export const useRecorderState = create<RecorderState>()((_set, get) => {
       const recorder = await createRecorder(recordingConfig);
       const startedAt = new Date().toISOString();
 
+      activeRecordingStream = {
+        key: startedAt,
+        queues: { mic: Promise.resolve(), screen: Promise.resolve() },
+      };
+      await historyApi.beginRecordingStream(startedAt, startedAt, {
+        mic: !!recorder.mic,
+        screen: !!recorder.screen,
+      });
+      attachChunkStreamer(recorder.mic, "mic", activeRecordingStream.key);
+      attachChunkStreamer(recorder.screen, "screen", activeRecordingStream.key);
+      recorder.mic?.start(recordingTimesliceMs);
+      recorder.screen?.start(recordingTimesliceMs);
+
       set({
         recorder,
         meta: { ...get().meta, started: startedAt },
@@ -167,6 +270,11 @@ export const useRecorderState = create<RecorderState>()((_set, get) => {
     },
     reset: async () => {
       clearScheduledRecordingEnd();
+
+      const { recorder } = get();
+      stopRecorderIfActive(recorder?.mic);
+      stopRecorderIfActive(recorder?.screen);
+      activeRecordingStream = undefined;
 
       set({
         recordingConfig: {

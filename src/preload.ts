@@ -20,6 +20,9 @@ contextBridge.exposeInMainWorld("ipcApi", {
   chat: {
     invoke: (payload: any) => ipcRenderer.invoke("chat", payload),
   },
+  calendar: {
+    invoke: (payload: any) => ipcRenderer.invoke("calendar", payload),
+  },
   recorderIpc: {
     invoke: (payload: any) => ipcRenderer.invoke("recorderIpc", payload),
     onEvent: (type: string, listener: (...args: any[]) => void) => {

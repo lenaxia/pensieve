@@ -82,6 +82,10 @@ const FilterSelect: FC<{
 
 export const WhisperSettings: FC = () => {
   const form = useFormContext<Settings>();
+  const [testingRemoteWhisper, setTestingRemoteWhisper] = useState(false);
+  const [remoteWhisperTestResult, setRemoteWhisperTestResult] = useState<
+    string | null
+  >(null);
   const [quantizedFilter, setQuantizedFilter] = useState<YesNoAnyFilter>("any");
   const [installedFilter, setInstalledFilter] = useState<YesNoAnyFilter>("any");
   const [typeFilter, setTypeFilter] = useState<ModelTypeFilter>("any");
@@ -307,6 +311,82 @@ export const WhisperSettings: FC = () => {
         label="Language"
         description={`Spoken language, "auto" for auto-detection, "en" for english.`}
       />
+
+      <Heading mt="4rem" as="h2" size="4">
+        Remote Whisper Server
+      </Heading>
+      <Text as="p" mb="1rem">
+        Transcription can be delegated to a remote Whisper server (e.g. a
+        whisper-asr-webservice instance) instead of running locally. If the
+        remote server fails, Pensieve falls back to the local Whisper
+        installation.
+      </Text>
+      <SettingsSwitchField
+        form={form}
+        field="useRemoteWhisper"
+        label="Use remote Whisper server"
+        onCheckedChange={(checked) => {
+          if (checked && !form.getValues("remoteWhisper")) {
+            form.setValue("remoteWhisper", {
+              serverUrl: "",
+              authToken: "",
+              timeout: 60000,
+            });
+          }
+        }}
+      />
+
+      {form.watch("remoteWhisper") && (
+        <>
+          <SettingsTextField
+            label="Server URL"
+            description="Full URL of the remote Whisper transcription endpoint."
+            {...form.register("remoteWhisper.serverUrl")}
+          />
+          <SettingsTextField
+            label="Auth token"
+            description="Optional bearer token sent with transcription requests."
+            {...form.register("remoteWhisper.authToken")}
+          />
+          <SettingsTextField
+            label="Timeout (ms)"
+            description="Request timeout for remote transcription calls."
+            type="number"
+            {...form.register("remoteWhisper.timeout")}
+          />
+          <SettingsField label="Connection">
+            <Flex align="center" gap="2">
+              <Button
+                type="button"
+                variant="surface"
+                disabled={testingRemoteWhisper}
+                onClick={async () => {
+                  const config = form.getValues("remoteWhisper");
+                  if (!config?.serverUrl) return;
+                  setTestingRemoteWhisper(true);
+                  try {
+                    await mainApi.testRemoteWhisperConnection(config);
+                    setRemoteWhisperTestResult("Connection successful");
+                  } catch (e) {
+                    setRemoteWhisperTestResult(
+                      e instanceof Error ? e.message : String(e),
+                    );
+                  } finally {
+                    setTestingRemoteWhisper(false);
+                  }
+                }}
+              >
+                Test connection
+              </Button>
+              {remoteWhisperTestResult && (
+                <Text size="2" color="gray">
+                  {remoteWhisperTestResult}
+                </Text>
+              )}
+            </Flex>
+          </SettingsField>
+        </>
+      )}
     </Tabs.Content>
   );
 };

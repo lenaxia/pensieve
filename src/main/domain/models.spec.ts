@@ -1,3 +1,5 @@
+import path from "path";
+
 export {};
 
 const {
@@ -65,6 +67,8 @@ vi.mock("electron-log/main", () => ({
 }));
 
 describe("models", () => {
+  const userDataFolder = "C:\\Users\\tester\\AppData\\Roaming\\Pensieve";
+
   beforeEach(() => {
     vi.resetModules();
     appGetPathMock.mockReset();
@@ -123,7 +127,7 @@ describe("models", () => {
     await expect(models.getModels()).resolves.toEqual(["ggml-base-q5_1.bin"]);
     await expect(models.hasModel("ggml-base-q5_1")).resolves.toBe(true);
     expect(models.getModelPath("ggml-base-q5_1")).toBe(
-      "C:\\Users\\tester\\AppData\\Roaming\\Pensieve\\models\\ggml-base-q5_1.bin",
+      path.join(userDataFolder, "models", "ggml-base-q5_1.bin"),
     );
   });
 
@@ -161,10 +165,10 @@ describe("models", () => {
     ).resolves.toBeUndefined();
 
     expect(ensureDirMock).toHaveBeenCalledWith(
-      "C:\\Users\\tester\\AppData\\Roaming\\Pensieve\\models",
+      path.join(userDataFolder, "models"),
     );
     expect(createWriteStreamMock).toHaveBeenCalledWith(
-      "C:\\Users\\tester\\AppData\\Roaming\\Pensieve\\models\\ggml-base-q5_1.bin",
+      path.join(userDataFolder, "models", "ggml-base-q5_1.bin"),
     );
     expect(setProgressMock).toHaveBeenCalledWith("modelDownload", 1);
     expect(writeStreamCloseMock).toHaveBeenCalledTimes(1);

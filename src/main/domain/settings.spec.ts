@@ -1,3 +1,4 @@
+import path from "path";
 import { QueryKeys } from "../../query-keys";
 
 const {
@@ -50,6 +51,9 @@ vi.mock("./embedding-cache", () => ({
 }));
 
 describe("settings", () => {
+  const userDataFolder = "C:\\Users\\tester\\AppData\\Roaming\\Pensieve";
+  const settingsFilePath = path.join(userDataFolder, "settings.json");
+
   beforeEach(() => {
     vi.resetModules();
     appGetPathMock.mockReset();
@@ -73,11 +77,9 @@ describe("settings", () => {
 
     await settings.initSettingsFile();
 
-    expect(writeFileMock).toHaveBeenCalledWith(
-      "C:\\Users\\tester\\AppData\\Roaming\\Pensieve\\settings.json",
-      "{}",
-      { encoding: "utf-8" },
-    );
+    expect(writeFileMock).toHaveBeenCalledWith(settingsFilePath, "{}", {
+      encoding: "utf-8",
+    });
   });
 
   it("merges saved settings with defaults and caches the result", async () => {
@@ -175,6 +177,58 @@ describe("settings", () => {
     expect(result.chat.models.openai).toBe("chat-openai-model");
   });
 
+  it("normalizes bedrock and calendar settings with defaults", async () => {
+    existsSyncMock.mockReturnValue(true);
+    readJSONMock.mockResolvedValue({});
+
+    const settings = await import("./settings");
+    const result = await settings.getSettings();
+
+    expect(result.providers.bedrock).toEqual({
+      region: "us-east-1",
+      profile: "",
+    });
+    expect(result.calendar).toMatchObject({
+      enabled: false,
+      tenant: "organizations",
+      startBehavior: "prompt",
+      autoEndAtEventEnd: true,
+    });
+    expect(result.llm.models.bedrock).toBeDefined();
+    expect(result.chat.models.bedrock).toBeDefined();
+    expect(result.embeddings.models.bedrock).toBe(
+      "amazon.titan-embed-text-v2:0",
+    );
+  });
+
+  it("persists bedrock and calendar settings updates", async () => {
+    existsSyncMock.mockReturnValue(true);
+    readJSONMock.mockResolvedValue({});
+
+    const settings = await import("./settings");
+
+    await settings.saveSettings({
+      providers: {
+        bedrock: { region: "eu-central-1", profile: "sso-dev" },
+      },
+      llm: { provider: "bedrock" },
+      calendar: { enabled: true, clientId: "ms-client", startBehavior: "auto" },
+    });
+
+    const written = writeJSONMock.mock.calls.at(-1)?.[1] as Record<string, any>;
+
+    expect(written.providers.bedrock).toEqual({
+      region: "eu-central-1",
+      profile: "sso-dev",
+    });
+    expect(written.llm.provider).toBe("bedrock");
+    expect(written.calendar).toMatchObject({
+      enabled: true,
+      clientId: "ms-client",
+      startBehavior: "auto",
+    });
+  });
+
   it("persists partial settings updates and invalidates affected queries", async () => {
     existsSyncMock.mockReturnValue(true);
     readJSONMock.mockResolvedValue({
@@ -191,7 +245,7 @@ describe("settings", () => {
 
     expect(ensureDirMock).toHaveBeenCalledWith("C:\\Updated");
     expect(writeJSONMock).toHaveBeenCalledWith(
-      "C:\\Users\\tester\\AppData\\Roaming\\Pensieve\\settings.json",
+      settingsFilePath,
       expect.objectContaining({
         core: { recordingsFolder: "C:\\Updated" },
         ui: expect.objectContaining({
@@ -224,7 +278,7 @@ describe("settings", () => {
     });
 
     expect(writeJSONMock).toHaveBeenCalledWith(
-      "C:\\Users\\tester\\AppData\\Roaming\\Pensieve\\settings.json",
+      settingsFilePath,
       expect.objectContaining({
         tags: {
           Review: "teal",
@@ -239,9 +293,7 @@ describe("settings", () => {
 
     await settings.reset();
 
-    expect(removeMock).toHaveBeenCalledWith(
-      "C:\\Users\\tester\\AppData\\Roaming\\Pensieve\\settings.json",
-    );
+    expect(removeMock).toHaveBeenCalledWith(settingsFilePath);
     expect(invalidateUiKeysMock).toHaveBeenCalledWith(QueryKeys.Settings);
     expect(invalidateUiKeysMock).toHaveBeenCalledWith(QueryKeys.Theme);
   });

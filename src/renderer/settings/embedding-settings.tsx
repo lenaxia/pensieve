@@ -72,6 +72,27 @@ const OpenAiEmbeddingSettings: FC = () => {
   );
 };
 
+const BedrockEmbeddingSettings: FC = () => {
+  const form = useFormContext<Settings>();
+  return (
+    <>
+      <Heading mt="4rem" as="h2" size="4">
+        Bedrock Embedding Model
+      </Heading>
+      <Text as="p" mb="1rem">
+        Region and AWS profile settings are configured in General Settings.
+        Credentials are resolved through the AWS SDK default credential chain
+        (e.g. an SSO session), never stored.
+      </Text>
+      <SettingsTextField
+        label="Embedding Model"
+        description="e.g. amazon.titan-embed-text-v2:0"
+        {...form.register("embeddings.models.bedrock")}
+      />
+    </>
+  );
+};
+
 const OllamaEmbeddingSettings: FC = () => {
   const form = useFormContext<Settings>();
   return (
@@ -136,7 +157,7 @@ export const EmbeddingSettings: FC = () => {
               onValueChange={(value) =>
                 form.setValue(
                   "embeddings.provider",
-                  value as "ollama" | "openai",
+                  value as "ollama" | "openai" | "bedrock",
                 )
               }
               columns={{ initial: "1", xs: "1", sm: "2", md: "3", lg: "6" }}
@@ -154,6 +175,12 @@ export const EmbeddingSettings: FC = () => {
                   <Text>An OpenAI compatible embeddings API</Text>
                 </Flex>
               </RadioCards.Item>
+              <RadioCards.Item value="bedrock">
+                <Flex direction="column" width="100%">
+                  <Text weight="bold">AWS Bedrock</Text>
+                  <Text>Titan or Cohere embeddings via AWS Bedrock</Text>
+                </Flex>
+              </RadioCards.Item>
             </RadioCards.Root>
           </Box>
 
@@ -162,6 +189,9 @@ export const EmbeddingSettings: FC = () => {
           )}
           {form.watch("embeddings.provider") === "openai" && (
             <OpenAiEmbeddingSettings />
+          )}
+          {form.watch("embeddings.provider") === "bedrock" && (
+            <BedrockEmbeddingSettings />
           )}
         </>
       )}

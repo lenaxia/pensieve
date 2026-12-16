@@ -1,7 +1,13 @@
 import path from "path";
 import fs from "fs-extra";
 import { app, shell } from "electron";
-import { RecordingData, RecordingMeta, RecordingTranscript } from "../../types";
+import {
+  RecordingData,
+  RecordingMeta,
+  RecordingStreamName,
+  RecordingStreams,
+  RecordingTranscript,
+} from "../../types";
 import {
   getTagKey,
   normalizeSelectedTags,
@@ -50,15 +56,27 @@ const getVisibleRecordingFolders = async () => {
 const listStoredRecordingMetas = async () => {
   const { recordingsFolder, validFolders } = await getVisibleRecordingFolders();
 
-  return Promise.all(
+  const items = await Promise.all(
     validFolders.map(async (recordingFolder) => {
-      const meta = (await fs.readJson(
-        path.join(recordingsFolder, recordingFolder, "meta.json"),
-      )) as RecordingMeta;
+      try {
+        const meta = (await fs.readJson(
+          path.join(recordingsFolder, recordingFolder, "meta.json"),
+        )) as RecordingMeta;
 
-      return [recordingFolder, normalizeRecordingMeta(meta)] as const;
+        return [recordingFolder, normalizeRecordingMeta(meta)] as const;
+      } catch (error) {
+        // A single unreadable recording (e.g. interrupted save) must not
+        // break the entire history listing.
+        console.error(
+          `Skipping recording with unreadable meta.json: ${recordingFolder}`,
+          error,
+        );
+        return null;
+      }
     }),
   );
+
+  return items.flatMap((item) => (item ? [item] : []));
 };
 
 const hasRemovedTags = (before?: string[], after?: string[]) => {
@@ -115,12 +133,52 @@ const withDerivedRecordingMeta = async (
   };
 };
 
-export const init = async () => {
-  await fs.ensureDir(await getRecordingsFolder());
-};
-
 export const getUnassociatedImagesFolder = () => {
   return path.join(app.getPath("userData"), "unassociated-images");
+};
+
+const sanitizeRecordingKey = (key: string) => key.replace(/[^\w-]/g, "-");
+
+const getPendingRecordingFolder = async (key: string) => {
+  return path.join(
+    await getRecordingsFolder(),
+    `.pending-${sanitizeRecordingKey(key)}`,
+  );
+};
+
+/**
+ * Creates the staging folder that streamed recording chunks are appended
+ * into while the recording is running, so a crash does not lose audio.
+ */
+export const beginRecordingStream = async (
+  key: string,
+  started: string,
+  streams: RecordingStreams,
+) => {
+  const folder = await getPendingRecordingFolder(key);
+  await fs.ensureDir(folder);
+  await fs.writeJSON(path.join(folder, "pending.json"), {
+    started,
+    streams,
+  });
+  for (const stream of ["mic", "screen"] as RecordingStreamName[]) {
+    if (streams[stream]) {
+      await fs.writeFile(path.join(folder, `${stream}.webm`), Buffer.alloc(0));
+    }
+  }
+};
+
+export const appendRecordingChunk = async (
+  key: string,
+  stream: RecordingStreamName,
+  chunk: Uint8Array,
+) => {
+  const folder = await getPendingRecordingFolder(key);
+  await fs.appendFile(path.join(folder, `${stream}.webm`), Buffer.from(chunk));
+};
+
+export const discardRecordingStream = async (key: string) => {
+  await fs.remove(await getPendingRecordingFolder(key));
 };
 
 export const storeUnassociatedScreenshot = async (
@@ -140,26 +198,24 @@ export const saveRecording = async (recording: RecordingData) => {
     duration: Date.now() - started.getTime(),
     isPostProcessed: false,
     hasRawRecording: true,
-    hasMic: !!recording.mic,
-    hasScreen: !!recording.screen,
     ...recording.meta,
   });
 
   const recordingId = `${started.getFullYear()}-${started.getMonth() + 1}-${started.getDate()}_${started.getHours()}-${started.getMinutes()}-${started.getSeconds()}`;
   const folder = path.join(await getRecordingsFolder(), recordingId);
   await fs.ensureDir(folder);
-  if (recording.mic) {
-    await fs.writeFile(
-      path.join(folder, "mic.webm"),
-      Buffer.from(recording.mic),
-    );
+
+  const pendingFolder = await getPendingRecordingFolder(recording.key);
+  for (const stream of ["mic", "screen"] as RecordingStreamName[]) {
+    const pendingFile = path.join(pendingFolder, `${stream}.webm`);
+    if (await fs.pathExists(pendingFile)) {
+      await fs.move(pendingFile, path.join(folder, `${stream}.webm`));
+      meta[stream === "mic" ? "hasMic" : "hasScreen"] = true;
+    } else {
+      meta[stream === "mic" ? "hasMic" : "hasScreen"] = false;
+    }
   }
-  if (recording.screen) {
-    await fs.writeFile(
-      path.join(folder, "screen.webm"),
-      Buffer.from(recording.screen),
-    );
-  }
+
   await fs.writeJSON(path.join(folder, "meta.json"), meta, {
     spaces: 2,
   });
@@ -175,7 +231,94 @@ export const saveRecording = async (recording: RecordingData) => {
   searchIndex.updateRecordingName(recordingId, recording.meta.name);
   invalidateUiKeys(QueryKeys.History);
 
+  await fs.remove(pendingFolder).catch(() => {});
+
   return recordingId;
+};
+
+const recoverPendingFolder = async (
+  recordingsFolder: string,
+  pendingFolder: string,
+) => {
+  const folderPath = path.join(recordingsFolder, pendingFolder);
+  const key = pendingFolder.replace(".pending-", "");
+
+  const files = await fs.readdir(folderPath);
+  const audioFile = files.find(
+    (file) => file === "mic.webm" || file === "screen.webm",
+  );
+
+  if (!audioFile) {
+    await fs.remove(folderPath);
+    return;
+  }
+
+  const audioFilePath = path.join(folderPath, audioFile);
+  if ((await fs.stat(audioFilePath)).size === 0) {
+    await fs.remove(folderPath);
+    return;
+  }
+
+  let started = new Date().toISOString();
+  try {
+    const pending = (await fs.readJson(
+      path.join(folderPath, "pending.json"),
+    )) as {
+      started?: string;
+    };
+    if (pending.started) {
+      started = pending.started;
+    }
+  } catch {
+    // Fall back to the current time as the recording start.
+  }
+
+  let duration: number | undefined;
+  try {
+    const probedDuration = await getDuration(audioFilePath);
+    if (probedDuration > 0) {
+      duration = probedDuration;
+    }
+  } catch {
+    // Duration stays unknown; it can be derived later if needed.
+  }
+
+  await saveRecording({
+    key,
+    meta: {
+      started,
+      name: "Recovered recording",
+      duration,
+    },
+  });
+};
+
+/**
+ * Turns staging folders left behind by interrupted sessions into regular
+ * recordings so streamed audio survives an app crash.
+ */
+const recoverPendingRecordings = async () => {
+  const recordingsFolder = await getRecordingsFolder();
+  const entries = await fs.readdir(recordingsFolder);
+  const pendingFolders = entries.filter((entry) =>
+    entry.startsWith(".pending-"),
+  );
+
+  for (const pendingFolder of pendingFolders) {
+    try {
+      await recoverPendingFolder(recordingsFolder, pendingFolder);
+    } catch (error) {
+      console.error(
+        `Failed to recover pending recording ${pendingFolder}`,
+        error,
+      );
+    }
+  }
+};
+
+export const init = async () => {
+  await fs.ensureDir(await getRecordingsFolder());
+  await recoverPendingRecordings();
 };
 
 export const importRecording = async (file: string, meta: RecordingMeta) => {

@@ -7,6 +7,7 @@ export enum QueryKeys {
   HasModel = "hasmodel",
   Theme = "theme",
   Mcp = "mcp",
+  Calendar = "calendar",
   PostProcessing = "postprocessing",
   ScreenSources = "screensources",
   MicrophoneSources = "microphonesources",

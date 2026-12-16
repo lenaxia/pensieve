@@ -1,5 +1,3 @@
-import { app } from "electron";
-import path from "path";
 import { datahookMarkdownTemplate } from "./datahooks-defaults";
 import type { TagDefinition } from "./tagging";
 
@@ -11,10 +9,57 @@ export type RecordingConfig = {
   enableRecordingOverlay?: boolean;
 };
 
+export type RemoteWhisperConfig = {
+  serverUrl: string;
+  authToken?: string;
+  timeout?: number;
+};
+
+export type RecordingStreamName = "mic" | "screen";
+
+export type RecordingStreams = {
+  mic: boolean;
+  screen: boolean;
+};
+
 export type RecordingData = {
-  mic?: ArrayBuffer | null;
-  screen?: ArrayBuffer | null;
+  /** Staging key that identifies the streamed .pending-* folder. */
+  key: string;
   meta: RecordingMeta;
+};
+
+export type CalendarAttendee = {
+  name?: string;
+  email: string;
+  type?: "required" | "optional" | "resource";
+};
+
+export type CalendarEventMeta = {
+  eventId: string;
+  subject?: string;
+  organizer?: string;
+  start: string;
+  end: string;
+  joinUrl?: string;
+};
+
+export type OutlookMeeting = {
+  eventId: string;
+  subject: string;
+  organizer?: string;
+  start: string;
+  end: string;
+  attendees: CalendarAttendee[];
+  joinUrl?: string;
+};
+
+export type CalendarStatus = {
+  enabled: boolean;
+  clientIdConfigured: boolean;
+  signedIn: boolean;
+  account: { name?: string; email?: string } | null;
+  deviceCodeMessage: string | null;
+  error: string | null;
 };
 
 export type RecordingMeta = {
@@ -31,6 +76,8 @@ export type RecordingMeta = {
   hasScreen?: boolean;
   language?: string;
   notes?: string;
+  attendees?: CalendarAttendee[];
+  calendarEvent?: CalendarEventMeta;
   timestampedNotes?: Record<number, string>;
   highlights?: number[];
   screenshots?: Record<number, string>;
@@ -79,7 +126,10 @@ export type PostProcessingJob = {
 };
 
 export const defaultSettings = {
-  core: { recordingsFolder: path.join(app.getPath("userData"), "recordings") },
+  // Resolved to userData/recordings in the main-process settings
+  // normalization; kept empty here so this module stays importable outside
+  // Electron (renderer code and tests).
+  core: { recordingsFolder: "" },
   ui: {
     dark: true,
     autoStart: true,
@@ -99,6 +149,10 @@ export const defaultSettings = {
       useCustomUrl: false,
       baseURL: undefined as string | undefined,
     },
+    bedrock: {
+      region: "us-east-1",
+      profile: "",
+    },
   },
   llm: {
     enabled: true,
@@ -108,27 +162,40 @@ export const defaultSettings = {
       actionItems: true,
       sentenceSummary: true,
     },
-    provider: "ollama" as "ollama" | "openai",
+    provider: "ollama" as "ollama" | "openai" | "bedrock",
     models: {
       ollama: "gemma3:4b",
       openai: "gpt-5.4",
+      bedrock: "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
     },
   },
   chat: {
     enabled: false,
-    provider: "ollama" as "ollama" | "openai",
+    provider: "ollama" as "ollama" | "openai" | "bedrock",
     models: {
       ollama: "gemma3:4b",
       openai: "gpt-5.4",
+      bedrock: "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
     },
   },
   embeddings: {
     enabled: false,
-    provider: "ollama" as "ollama" | "openai",
+    provider: "ollama" as "ollama" | "openai" | "bedrock",
     models: {
       ollama: "mxbai-embed-large",
       openai: "text-embedding-3-small",
+      bedrock: "amazon.titan-embed-text-v2:0",
     },
+  },
+  calendar: {
+    enabled: false,
+    clientId: "",
+    tenant: "organizations",
+    startBehavior: "prompt" as "off" | "prompt" | "auto",
+    promptLeadMinutes: 2,
+    lateJoinGraceMinutes: 5,
+    autoEndAtEventEnd: true,
+    pollIntervalSeconds: 60,
   },
   mcp: {
     enabled: false,
@@ -160,6 +227,8 @@ export const defaultSettings = {
     noFallback: false,
     language: "auto",
   },
+  useRemoteWhisper: false,
+  remoteWhisper: null as RemoteWhisperConfig | null,
   datahooks: {
     enabled: false,
     features: {
@@ -199,7 +268,14 @@ export type RecordingIpcState = {
   enableRecordingOverlay?: boolean;
 };
 
+export type RecordingStartInit = {
+  meta?: Partial<RecordingMeta>;
+  autoEndTime?: string;
+  askBeforeAutoEnd?: boolean;
+};
+
 export type RecordingIpcEvents = {
+  start: (init?: RecordingStartInit) => void;
   addTimestampedNote: () => void;
   addHighlight: () => void;
   addScreenshot: () => void;

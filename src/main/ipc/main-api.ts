@@ -3,6 +3,8 @@ import path from "path";
 import * as settings from "../domain/settings";
 import * as screenshot from "../domain/screenshot";
 import { mcpServer } from "../domain/mcp";
+import * as calendarScheduler from "../domain/calendar-scheduler";
+import { RemoteWhisperConfig } from "../../types";
 import {
   getAudioServerPort,
   getAudioServerSecret,
@@ -61,13 +63,40 @@ export const mainApi = {
   completeScreenshotArea: screenshot.completeScreenshot,
   abortScreenshotArea: screenshot.abortScreenshot,
 
+  testRemoteWhisperConnection: async (config: RemoteWhisperConfig) => {
+    try {
+      const response = await fetch(config.serverUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "audio/wav",
+          ...(config.authToken
+            ? { Authorization: `Bearer ${config.authToken}` }
+            : {}),
+        },
+        body: new ArrayBuffer(0),
+        ...(config.timeout
+          ? { signal: AbortSignal.timeout(config.timeout) }
+          : {}),
+      });
+      return response.ok;
+    } catch (error) {
+      throw new Error(
+        `Remote Whisper server error: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+  },
+
   getSettings: settings.getSettings,
   saveSettings: async (...args: Parameters<typeof settings.saveSettings>) => {
     await settings.saveSettings(...args);
     await mcpServer.syncFromSettings();
+    await calendarScheduler.syncFromSettings();
   },
   resetSettings: async () => {
     await settings.reset();
     await mcpServer.syncFromSettings();
+    await calendarScheduler.syncFromSettings();
   },
 };

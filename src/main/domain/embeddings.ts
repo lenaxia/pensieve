@@ -2,8 +2,10 @@ import path from "path";
 import fs from "fs-extra";
 import { Document } from "@langchain/core/documents";
 import { MemoryVectorStore } from "@langchain/classic/vectorstores/memory";
+import { BedrockEmbeddings } from "@langchain/aws";
 import { OllamaEmbeddings } from "@langchain/ollama";
 import { OpenAIEmbeddings } from "@langchain/openai";
+import { defaultProvider } from "@aws-sdk/credential-provider-node";
 import { z } from "zod";
 import {
   RecordingTranscript,
@@ -28,6 +30,8 @@ type EmbeddingConfiguration = {
   ollamaBaseUrl?: string;
   openaiApiKey?: string;
   openaiBaseURL?: string;
+  bedrockRegion?: string;
+  bedrockProfile?: string;
 };
 
 type StoredRecordingEmbeddingLine = {
@@ -63,7 +67,7 @@ type StoredRecordingEmbeddingInput = Omit<
   "vectorDataFile" | "vectorDimension" | "vectorEncoding" | "version"
 >;
 
-const embeddingProviderSchema = z.enum(["ollama", "openai"]);
+const embeddingProviderSchema = z.enum(["ollama", "openai", "bedrock"]);
 
 const recordingTranscriptItemSchema: z.ZodType<RecordingTranscriptItem> =
   z.object({
@@ -200,6 +204,15 @@ const getEmbeddingSettingsSignature = (settings: Settings) => {
     });
   }
 
+  if (embeddings.provider === "bedrock") {
+    return JSON.stringify({
+      provider: "bedrock",
+      model: embeddings.models.bedrock,
+      region: settings.providers.bedrock.region,
+      profile: settings.providers.bedrock.profile,
+    });
+  }
+
   return JSON.stringify({
     provider: "openai",
     model: embeddings.models.openai,
@@ -223,6 +236,16 @@ const getEmbeddingConfiguration = async (): Promise<EmbeddingConfiguration> => {
     };
   }
 
+  if (embeddings.provider === "bedrock") {
+    return {
+      provider: "bedrock",
+      model: embeddings.models.bedrock,
+      configurationKey,
+      bedrockRegion: providers.bedrock.region,
+      bedrockProfile: providers.bedrock.profile,
+    };
+  }
+
   return {
     provider: "openai",
     model: embeddings.models.openai,
@@ -240,6 +263,22 @@ const createEmbeddingsModel = async (configuration: EmbeddingConfiguration) => {
     return new OllamaEmbeddings({
       baseUrl: configuration.ollamaBaseUrl,
       model: configuration.model,
+    });
+  }
+
+  if (configuration.provider === "bedrock") {
+    // Credentials are resolved through the AWS SDK default credential chain
+    // (SSO session, credential_process, web identity). No keys are stored.
+    return new BedrockEmbeddings({
+      model: configuration.model,
+      region: configuration.bedrockRegion,
+      ...(configuration.bedrockProfile
+        ? {
+            credentials: defaultProvider({
+              profile: configuration.bedrockProfile,
+            }),
+          }
+        : {}),
     });
   }
 

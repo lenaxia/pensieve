@@ -71,6 +71,28 @@ const OpenAiSummaryModelSettings: FC = () => {
   );
 };
 
+const BedrockSummaryModelSettings: FC = () => {
+  const form = useFormContext<Settings>();
+
+  return (
+    <>
+      <Heading mt="4rem" as="h2" size="4">
+        Bedrock Model
+      </Heading>
+      <Text as="p" mb="1rem">
+        Region and AWS profile settings are configured in General Settings.
+        Credentials are resolved through the AWS SDK default credential chain
+        (e.g. an SSO session), never stored.
+      </Text>
+      <SettingsTextField
+        label="Model ID"
+        description="Bedrock model or inference profile ID, e.g. us.anthropic.claude-sonnet-4-5-20250929-v1:0"
+        {...form.register("llm.models.bedrock")}
+      />
+    </>
+  );
+};
+
 const OllamaSummaryModelSettings: FC = () => {
   const form = useFormContext<Settings>();
   return (
@@ -141,7 +163,7 @@ export const DetailedSummarySettings: FC = () => {
         <RadioCards.Root
           defaultValue={form.getValues()?.llm.provider}
           onValueChange={(v) =>
-            form.setValue("llm.provider", v as "ollama" | "openai")
+            form.setValue("llm.provider", v as "ollama" | "openai" | "bedrock")
           }
           columns={{ initial: "1", xs: "1", sm: "2", md: "3", lg: "7" }}
           mt="1rem"
@@ -158,6 +180,12 @@ export const DetailedSummarySettings: FC = () => {
               <Text>An OpenAI ChatGPT API</Text>
             </Flex>
           </RadioCards.Item>
+          <RadioCards.Item value="bedrock">
+            <Flex direction="column" width="100%">
+              <Text weight="bold">AWS Bedrock</Text>
+              <Text>A model hosted on AWS Bedrock</Text>
+            </Flex>
+          </RadioCards.Item>
         </RadioCards.Root>
       </Box>
 
@@ -166,6 +194,9 @@ export const DetailedSummarySettings: FC = () => {
       )}
       {form.watch("llm.provider") === "openai" && (
         <OpenAiSummaryModelSettings />
+      )}
+      {form.watch("llm.provider") === "bedrock" && (
+        <BedrockSummaryModelSettings />
       )}
     </>
   );
