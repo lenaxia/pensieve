@@ -40,7 +40,11 @@ type DataAvailableListener = (event: { data: Blob }) => void;
 
 const recorders = new Map<string, FakeMediaRecorder>();
 
-type BeginRecordingStreamCall = [string, string, { mic: boolean; screen: boolean }];
+type BeginRecordingStreamCall = [
+  string,
+  string,
+  { mic: boolean; screen: boolean },
+];
 type AppendChunkCall = [string, string, Uint8Array];
 type SaveRecordingCall = [
   { key: string; meta: { started: string; name?: string } },
@@ -55,8 +59,11 @@ class FakeMediaRecorder {
   static instances: FakeMediaRecorder[] = [];
 
   state = "inactive";
+
   timeslice: number | undefined;
+
   ondataavailable: DataAvailableListener | null = null;
+
   private stopListeners: Array<() => void> = [];
 
   constructor() {
@@ -106,7 +113,8 @@ class FakeMediaRecorder {
   }
 }
 
-const textToBytes = (text: string) => Array.from(new TextEncoder().encode(text));
+const textToBytes = (text: string) =>
+  Array.from(new TextEncoder().encode(text));
 
 describe("recorder streaming state", () => {
   beforeEach(async () => {
@@ -119,7 +127,9 @@ describe("recorder streaming state", () => {
     Object.defineProperty(navigator, "mediaDevices", {
       configurable: true,
       value: {
-        enumerateDevices: async () => [{ kind: "audioinput", deviceId: "mic-1" }],
+        enumerateDevices: async () => [
+          { kind: "audioinput", deviceId: "mic-1" },
+        ],
         getUserMedia: async () => ({
           getVideoTracks: () => [{ label: "video" }],
           removeTrack: () => {},
@@ -201,9 +211,9 @@ describe("recorder streaming state", () => {
     });
 
     expect(discardStreamMock).toHaveBeenCalledTimes(1);
-    expect(
-      (discardStreamMock.mock.calls as unknown as [string][])[0][0],
-    ).toBe((beginStreamMock.mock.calls as unknown as [string][])[0][0]);
+    expect((discardStreamMock.mock.calls as unknown as [string][])[0][0]).toBe(
+      (beginStreamMock.mock.calls as unknown as [string][])[0][0],
+    );
     expect(saveRecordingMock).not.toHaveBeenCalled();
   });
 
