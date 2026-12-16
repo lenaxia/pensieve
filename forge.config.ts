@@ -37,6 +37,10 @@ const config: ForgeConfig = {
     },
     extraResource: "./extra",
     icon: "./extra/icon@8x.ico",
+    // Linux deb/rpm makers expect the binary to be named after the package
+    // name; without this, Packager names it after the productName and the
+    // installers fail to find it.
+    executableName: "pensieve",
   },
   rebuildConfig: {},
   makers: [
