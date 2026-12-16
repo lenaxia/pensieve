@@ -1,5 +1,3 @@
-import { app } from "electron";
-import path from "path";
 import { datahookMarkdownTemplate } from "./datahooks-defaults";
 import type { TagDefinition } from "./tagging";
 
@@ -17,9 +15,16 @@ export type RemoteWhisperConfig = {
   timeout?: number;
 };
 
+export type RecordingStreamName = "mic" | "screen";
+
+export type RecordingStreams = {
+  mic: boolean;
+  screen: boolean;
+};
+
 export type RecordingData = {
-  mic?: ArrayBuffer | null;
-  screen?: ArrayBuffer | null;
+  /** Staging key that identifies the streamed .pending-* folder. */
+  key: string;
   meta: RecordingMeta;
 };
 
@@ -121,7 +126,10 @@ export type PostProcessingJob = {
 };
 
 export const defaultSettings = {
-  core: { recordingsFolder: path.join(app.getPath("userData"), "recordings") },
+  // Resolved to userData/recordings in the main-process settings
+  // normalization; kept empty here so this module stays importable outside
+  // Electron (renderer code and tests).
+  core: { recordingsFolder: "" },
   ui: {
     dark: true,
     autoStart: true,

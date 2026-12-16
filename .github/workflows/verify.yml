@@ -5,8 +5,11 @@ on:
   workflow_dispatch:
 
 jobs:
-  test:
-    runs-on: windows-latest
+  verify:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     permissions:
       contents: read
       id-token: write
@@ -18,5 +21,6 @@ jobs:
       - run: yarn install
       - run: yarn run lint
       - run: yarn run typecheck
+      - run: yarn run test
       - run: yarn run build:docs
       - run: yarn run make

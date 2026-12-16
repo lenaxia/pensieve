@@ -22,7 +22,9 @@ If you’re looking for a hosted desktop recording API, consider checking out [R
 
 Pensieve is a local-only desktop app for recording meetings, discussions, memos or other audio
 snippets from locally running applications for you to always go back and review your
-previous discussions. Once you have recorded some meetings, you can use an included Chat
+previous discussions. Audio is streamed to disk while you speak, so an interrupted
+session or crash does not lose the recording — leftover fragments are recovered into
+your history on the next start. Once you have recorded some meetings, you can use an included Chat
 view to ask questions about your recordings, or use a built-in MCP server to integrate with
 external tools.
 

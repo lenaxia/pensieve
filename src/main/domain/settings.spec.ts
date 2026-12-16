@@ -1,3 +1,4 @@
+import path from "path";
 import { QueryKeys } from "../../query-keys";
 
 const {
@@ -50,6 +51,9 @@ vi.mock("./embedding-cache", () => ({
 }));
 
 describe("settings", () => {
+  const userDataFolder = "C:\\Users\\tester\\AppData\\Roaming\\Pensieve";
+  const settingsFilePath = path.join(userDataFolder, "settings.json");
+
   beforeEach(() => {
     vi.resetModules();
     appGetPathMock.mockReset();
@@ -73,11 +77,9 @@ describe("settings", () => {
 
     await settings.initSettingsFile();
 
-    expect(writeFileMock).toHaveBeenCalledWith(
-      "C:\\Users\\tester\\AppData\\Roaming\\Pensieve\\settings.json",
-      "{}",
-      { encoding: "utf-8" },
-    );
+    expect(writeFileMock).toHaveBeenCalledWith(settingsFilePath, "{}", {
+      encoding: "utf-8",
+    });
   });
 
   it("merges saved settings with defaults and caches the result", async () => {
@@ -243,7 +245,7 @@ describe("settings", () => {
 
     expect(ensureDirMock).toHaveBeenCalledWith("C:\\Updated");
     expect(writeJSONMock).toHaveBeenCalledWith(
-      "C:\\Users\\tester\\AppData\\Roaming\\Pensieve\\settings.json",
+      settingsFilePath,
       expect.objectContaining({
         core: { recordingsFolder: "C:\\Updated" },
         ui: expect.objectContaining({
@@ -276,7 +278,7 @@ describe("settings", () => {
     });
 
     expect(writeJSONMock).toHaveBeenCalledWith(
-      "C:\\Users\\tester\\AppData\\Roaming\\Pensieve\\settings.json",
+      settingsFilePath,
       expect.objectContaining({
         tags: {
           Review: "teal",
@@ -291,9 +293,7 @@ describe("settings", () => {
 
     await settings.reset();
 
-    expect(removeMock).toHaveBeenCalledWith(
-      "C:\\Users\\tester\\AppData\\Roaming\\Pensieve\\settings.json",
-    );
+    expect(removeMock).toHaveBeenCalledWith(settingsFilePath);
     expect(invalidateUiKeysMock).toHaveBeenCalledWith(QueryKeys.Settings);
     expect(invalidateUiKeysMock).toHaveBeenCalledWith(QueryKeys.Theme);
   });

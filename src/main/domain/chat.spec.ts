@@ -1,14 +1,15 @@
 import { AIMessage } from "@langchain/core/messages";
 import { z } from "zod";
+import path from "path";
 import { QueryKeys } from "../../query-keys";
 
 export {};
 
 const userDataFolder = "C:\\Users\\tester\\AppData\\Roaming\\Pensieve";
-const historyFolder = `${userDataFolder}\\chat-history`;
+const historyFolder = path.join(userDataFolder, "chat-history");
 
 const getChatHistoryFile = (sessionId: string) => {
-  return `${historyFolder}\\${sessionId}.json`;
+  return path.join(historyFolder, `${sessionId}.json`);
 };
 
 const {
@@ -124,7 +125,7 @@ describe("chat", () => {
     });
     readdirMock.mockImplementation(async (folderPath: string) => {
       return Array.from(storedFiles.keys())
-        .filter((filePath) => filePath.startsWith(`${folderPath}\\`))
+        .filter((filePath) => filePath.startsWith(folderPath + path.sep))
         .map((filePath) => filePath.split(/[\\/]/).at(-1) as string);
     });
     removeMock.mockImplementation(async (filePath: string) => {

@@ -29,7 +29,6 @@ const createScreenRecorder = async () => {
     mimeType: "audio/webm",
     videoBitsPerSecond: 0,
   });
-  screen.start();
   return screen;
 };
 
@@ -41,7 +40,6 @@ const createMicRecorder = async (config: RecordingConfig) => {
       mimeType: "audio/webm",
     },
   );
-  mic.start();
   return mic;
 };
 

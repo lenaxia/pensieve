@@ -71,7 +71,12 @@ const normalizeSettings = (rawSettings: unknown): Settings => {
     Record<string, any>;
 
   return {
-    core: merged.core,
+    core: {
+      recordingsFolder:
+        raw.core?.recordingsFolder ||
+        merged.core?.recordingsFolder ||
+        path.join(app.getPath("userData"), "recordings"),
+    },
     ui: merged.ui,
     tags: normalizeStoredTags(raw.tags ?? merged.tags),
     providers: {

@@ -1,4 +1,5 @@
 import {
+  discardActiveRecording,
   useMakeRegionScreenshot,
   useRecorderState,
   useStopRecording,
@@ -39,6 +40,7 @@ export const useInsessionControls = () => {
 
   const onAbort = async () => {
     await confirmAbort();
+    await discardActiveRecording();
     reset();
   };
 

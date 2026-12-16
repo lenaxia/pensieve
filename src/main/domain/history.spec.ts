@@ -5,22 +5,24 @@ export {};
 
 const {
   appGetPathMock,
+  appendFileMock,
   ensureDirMock,
   existsSyncMock,
   getCurrentEmbeddingConfigurationKeyMock,
   getDurationMock,
   getSettingsMock,
-  saveSettingsMock,
   hasCompatibleRecordingEmbeddingMock,
   invalidateUiKeysMock,
   invalidateSemanticSearchStoreMock,
   moveMock,
   openPathMock,
   outputFileMock,
+  pathExistsMock,
   readJsonMock,
   readdirMock,
   removeMock,
   removeRecordingFromIndexMock,
+  saveSettingsMock,
   simpleTranscodeMock,
   statMock,
   updateRecordingNameMock,
@@ -29,22 +31,24 @@ const {
   writeJSONMock,
 } = vi.hoisted(() => ({
   appGetPathMock: vi.fn(),
+  appendFileMock: vi.fn(async () => undefined),
   ensureDirMock: vi.fn(),
   existsSyncMock: vi.fn(),
   getCurrentEmbeddingConfigurationKeyMock: vi.fn(),
   getDurationMock: vi.fn(),
   getSettingsMock: vi.fn(),
-  saveSettingsMock: vi.fn(),
   hasCompatibleRecordingEmbeddingMock: vi.fn(),
   invalidateUiKeysMock: vi.fn(),
   invalidateSemanticSearchStoreMock: vi.fn(),
   moveMock: vi.fn(),
   openPathMock: vi.fn(),
   outputFileMock: vi.fn(),
+  pathExistsMock: vi.fn(),
   readJsonMock: vi.fn(),
-  readdirMock: vi.fn(),
-  removeMock: vi.fn(),
+  readdirMock: vi.fn<(folderPath: string) => Promise<string[]>>(),
+  removeMock: vi.fn(async () => undefined),
   removeRecordingFromIndexMock: vi.fn(),
+  saveSettingsMock: vi.fn(),
   simpleTranscodeMock: vi.fn(),
   statMock: vi.fn(),
   updateRecordingNameMock: vi.fn(),
@@ -60,10 +64,12 @@ vi.mock("electron", () => ({
 
 vi.mock("fs-extra", () => ({
   default: {
+    appendFile: appendFileMock,
     ensureDir: ensureDirMock,
     existsSync: existsSyncMock,
     move: moveMock,
     outputFile: outputFileMock,
+    pathExists: pathExistsMock,
     readJson: readJsonMock,
     readdir: readdirMock,
     remove: removeMock,
@@ -106,6 +112,8 @@ describe("history", () => {
   beforeEach(() => {
     vi.resetModules();
     appGetPathMock.mockReset();
+    appendFileMock.mockReset();
+    pathExistsMock.mockReset();
     ensureDirMock.mockReset();
     existsSyncMock.mockReset();
     getCurrentEmbeddingConfigurationKeyMock.mockReset();
@@ -128,6 +136,7 @@ describe("history", () => {
     writeFileMock.mockReset();
     writeJsonMock.mockReset();
     writeJSONMock.mockReset();
+    readdirMock.mockResolvedValue([]);
 
     appGetPathMock.mockReturnValue(userDataFolder);
     getCurrentEmbeddingConfigurationKeyMock.mockResolvedValue("embedding-key");
@@ -170,21 +179,63 @@ describe("history", () => {
     ).rejects.toThrow("Only PNG files are supported");
   });
 
-  it("saves recordings and moves screenshots", async () => {
+  it("streams recording chunks into a staging folder", async () => {
+    const history = await import("./history");
+    const key = "2024-01-02T03:04:05";
+    const pendingFolder = path.join(
+      recordingsFolder,
+      `.pending-${key.replace(/[^\w-]/g, "-")}`,
+    );
+
+    await history.beginRecordingStream(key, key, {
+      mic: true,
+      screen: false,
+    });
+
+    expect(ensureDirMock).toHaveBeenCalledWith(pendingFolder);
+    expect(writeJSONMock).toHaveBeenCalledWith(
+      path.join(pendingFolder, "pending.json"),
+      { started: key, streams: { mic: true, screen: false } },
+    );
+    expect(writeFileMock).toHaveBeenCalledWith(
+      path.join(pendingFolder, "mic.webm"),
+      expect.any(Buffer),
+    );
+    expect(writeFileMock).not.toHaveBeenCalledWith(
+      path.join(pendingFolder, "screen.webm"),
+      expect.anything(),
+    );
+
+    const chunk = new Uint8Array([1, 2, 3]);
+    await history.appendRecordingChunk(key, "mic", chunk);
+
+    expect(appendFileMock).toHaveBeenCalledWith(
+      path.join(pendingFolder, "mic.webm"),
+      Buffer.from(chunk),
+    );
+
+    await history.discardRecordingStream(key);
+    expect(removeMock).toHaveBeenCalledWith(pendingFolder);
+  });
+
+  it("saves streamed recordings by moving staging files and screenshots", async () => {
     vi.spyOn(Date, "now").mockReturnValue(
       new Date("2024-01-02T03:04:15").getTime(),
     );
 
     const history = await import("./history");
-    const mic = new Uint8Array([1, 2]).buffer;
-    const screen = new Uint8Array([3, 4]).buffer;
     const recordingId = "2024-1-2_3-4-5";
     const folder = path.join(recordingsFolder, recordingId);
+    const key = "2024-01-02T03:04:05";
+    const pendingFolder = path.join(
+      recordingsFolder,
+      `.pending-${key.replace(/[^\w-]/g, "-")}`,
+    );
+    pathExistsMock.mockResolvedValue(true);
 
     await expect(
       history.saveRecording({
-        mic,
-        screen,
+        key,
         meta: {
           started: "2024-01-02T03:04:05",
           name: "Daily Sync",
@@ -194,13 +245,13 @@ describe("history", () => {
     ).resolves.toBe(recordingId);
 
     expect(ensureDirMock).toHaveBeenCalledWith(folder);
-    expect(writeFileMock).toHaveBeenCalledWith(
+    expect(moveMock).toHaveBeenCalledWith(
+      path.join(pendingFolder, "mic.webm"),
       path.join(folder, "mic.webm"),
-      expect.any(Buffer),
     );
-    expect(writeFileMock).toHaveBeenCalledWith(
+    expect(moveMock).toHaveBeenCalledWith(
+      path.join(pendingFolder, "screen.webm"),
       path.join(folder, "screen.webm"),
-      expect.any(Buffer),
     );
     expect(writeJSONMock).toHaveBeenCalledWith(
       path.join(folder, "meta.json"),
@@ -218,11 +269,98 @@ describe("history", () => {
       path.join(userDataFolder, "unassociated-images", "capture.png"),
       path.join(folder, "capture.png"),
     );
+    expect(removeMock).toHaveBeenCalledWith(pendingFolder);
     expect(updateRecordingNameMock).toHaveBeenCalledWith(
       recordingId,
       "Daily Sync",
     );
     expect(invalidateUiKeysMock).toHaveBeenCalledWith(QueryKeys.History);
+  });
+
+  it("marks streams without staging files as absent when saving", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(
+      new Date("2024-01-02T03:04:15").getTime(),
+    );
+
+    const history = await import("./history");
+    pathExistsMock.mockResolvedValue(false);
+
+    await history.saveRecording({
+      key: "2024-01-02T03:04:05",
+      meta: {
+        started: "2024-01-02T03:04:05",
+        name: "Audio-less",
+      },
+    });
+
+    expect(moveMock).not.toHaveBeenCalled();
+    expect(writeJSONMock).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        hasMic: false,
+        hasScreen: false,
+      }),
+      { spaces: 2 },
+    );
+  });
+
+  it("recovers streamed recordings left behind by a crash", async () => {
+    const pendingDirName = ".pending-2024-01-02T03-04-05";
+    const pendingFolder = path.join(recordingsFolder, pendingDirName);
+    readdirMock.mockImplementation(async (folderPath: string) => {
+      if (folderPath === recordingsFolder) return [pendingDirName];
+      return ["mic.webm", "pending.json"];
+    });
+    statMock.mockResolvedValue({ size: 2048, isDirectory: () => false });
+    readJsonMock.mockImplementation(async (filePath: string) => {
+      if (filePath.includes("pending.json")) {
+        return { started: "2024-01-02T03:04:05" };
+      }
+      return {};
+    });
+    getDurationMock.mockResolvedValue(12345);
+    pathExistsMock.mockImplementation(async (filePath: string) =>
+      filePath.endsWith("mic.webm"),
+    );
+    vi.spyOn(Date, "now").mockReturnValue(
+      new Date("2024-01-02T04:04:05").getTime(),
+    );
+
+    const history = await import("./history");
+    await history.init();
+
+    expect(writeJSONMock).toHaveBeenCalledWith(
+      path.join(recordingsFolder, "2024-1-2_3-4-5", "meta.json"),
+      expect.objectContaining({
+        name: "Recovered recording",
+        duration: 12345,
+        hasMic: true,
+        hasScreen: false,
+        hasRawRecording: true,
+        isPostProcessed: false,
+      }),
+      { spaces: 2 },
+    );
+    expect(moveMock).toHaveBeenCalledWith(
+      path.join(pendingFolder, "mic.webm"),
+      path.join(recordingsFolder, "2024-1-2_3-4-5", "mic.webm"),
+    );
+  });
+
+  it("removes empty staging folders without recovering them", async () => {
+    const pendingDirName = ".pending-2024-01-02T03-04-05";
+    const pendingFolder = path.join(recordingsFolder, pendingDirName);
+    readdirMock.mockImplementation(async (folderPath: string) => {
+      if (folderPath === recordingsFolder) return [pendingDirName];
+      return ["pending.json"];
+    });
+    statMock.mockResolvedValue({ size: 2048, isDirectory: () => false });
+
+    const history = await import("./history");
+    await history.init();
+
+    expect(removeMock).toHaveBeenCalledWith(pendingFolder);
+    expect(writeJSONMock).not.toHaveBeenCalled();
   });
 
   it("imports recordings and writes imported metadata", async () => {

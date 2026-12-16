@@ -18,6 +18,9 @@ const maybeAutoProcess = async (recordingId: string) => {
 
 export const historyApi = {
   storeUnassociatedScreenshot: history.storeUnassociatedScreenshot,
+  beginRecordingStream: history.beginRecordingStream,
+  appendRecordingChunk: history.appendRecordingChunk,
+  discardRecordingStream: history.discardRecordingStream,
   saveRecording: async (...args: Parameters<typeof history.saveRecording>) => {
     const recordingId = await history.saveRecording(...args);
     await maybeAutoProcess(recordingId);
