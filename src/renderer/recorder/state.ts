@@ -80,6 +80,29 @@ const stopRecorderIfActive = (recorder: MediaRecorder | null | undefined) => {
   }
 };
 
+/**
+ * Stops a recorder and waits until the `stop` event has fired. Per spec the
+ * final `dataavailable` event is delivered before `stop`, so after this
+ * resolves every chunk — including the last one — has entered the append
+ * queues.
+ */
+const stopRecorderAsync = (
+  recorder: MediaRecorder | null | undefined,
+): Promise<void> => {
+  if (!recorder || recorder.state === "inactive") {
+    return Promise.resolve();
+  }
+
+  return new Promise((resolve) => {
+    recorder.addEventListener("stop", () => resolve(), { once: true });
+    try {
+      recorder.stop();
+    } catch {
+      resolve();
+    }
+  });
+};
+
 const flushActiveStream = async () => {
   if (!activeRecordingStream) return;
   await Promise.allSettled(Object.values(activeRecordingStream.queues));
@@ -124,8 +147,10 @@ const stopRecordingAndSave = async () => {
   if (!recorder || !meta) return;
 
   const streamKey = activeRecordingStream?.key;
-  stopRecorderIfActive(recorder.mic);
-  stopRecorderIfActive(recorder.screen);
+  await Promise.all([
+    stopRecorderAsync(recorder.mic),
+    stopRecorderAsync(recorder.screen),
+  ]);
   await flushActiveStream();
   await reset();
   await historyApi.saveRecording({ key: streamKey ?? meta.started, meta });
@@ -138,8 +163,10 @@ const stopRecordingAndSave = async () => {
 export const discardActiveRecording = async () => {
   // eslint-disable-next-line @typescript-eslint/no-use-before-define
   const { recorder } = useRecorderState.getState();
-  stopRecorderIfActive(recorder?.mic);
-  stopRecorderIfActive(recorder?.screen);
+  await Promise.all([
+    stopRecorderAsync(recorder?.mic),
+    stopRecorderAsync(recorder?.screen),
+  ]);
   const key = activeRecordingStream?.key;
   activeRecordingStream = undefined;
   if (key) {

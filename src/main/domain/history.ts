@@ -56,15 +56,27 @@ const getVisibleRecordingFolders = async () => {
 const listStoredRecordingMetas = async () => {
   const { recordingsFolder, validFolders } = await getVisibleRecordingFolders();
 
-  return Promise.all(
+  const items = await Promise.all(
     validFolders.map(async (recordingFolder) => {
-      const meta = (await fs.readJson(
-        path.join(recordingsFolder, recordingFolder, "meta.json"),
-      )) as RecordingMeta;
+      try {
+        const meta = (await fs.readJson(
+          path.join(recordingsFolder, recordingFolder, "meta.json"),
+        )) as RecordingMeta;
 
-      return [recordingFolder, normalizeRecordingMeta(meta)] as const;
+        return [recordingFolder, normalizeRecordingMeta(meta)] as const;
+      } catch (error) {
+        // A single unreadable recording (e.g. interrupted save) must not
+        // break the entire history listing.
+        console.error(
+          `Skipping recording with unreadable meta.json: ${recordingFolder}`,
+          error,
+        );
+        return null;
+      }
     }),
   );
+
+  return items.flatMap((item) => (item ? [item] : []));
 };
 
 const hasRemovedTags = (before?: string[], after?: string[]) => {

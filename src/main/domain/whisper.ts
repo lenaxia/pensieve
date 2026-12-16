@@ -151,8 +151,10 @@ const sendToRemoteWhisper = async (
   whisperConfig: Settings["whisper"],
 ): Promise<RecordingTranscript> => {
   const wavData = await fs.promises.readFile(wavFile);
+  const timeout = Number(remoteConfig.timeout);
   const requestPayload = {
-    audio: wavData,
+    audio: wavData.toString("base64"),
+    encoding: "base64",
     options: {
       task: "transcribe",
       model: whisperConfig.model,
@@ -183,9 +185,7 @@ const sendToRemoteWhisper = async (
         : {}),
     },
     body: JSON.stringify(requestPayload),
-    ...(remoteConfig.timeout
-      ? { signal: AbortSignal.timeout(remoteConfig.timeout) }
-      : {}),
+    ...(timeout > 0 ? { signal: AbortSignal.timeout(timeout) } : {}),
   });
 
   if (!response.ok) {

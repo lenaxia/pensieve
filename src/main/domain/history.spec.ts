@@ -363,6 +363,33 @@ describe("history", () => {
     expect(writeJSONMock).not.toHaveBeenCalled();
   });
 
+  it("skips recordings with unreadable meta.json instead of failing the listing", async () => {
+    readdirMock.mockImplementation(async (folderPath: string) => {
+      if (folderPath === recordingsFolder) {
+        return ["broken-recording", "2024-1-2_2-0-0"];
+      }
+      return ["meta.json", "recording.mp3"];
+    });
+    statMock.mockResolvedValue({
+      isDirectory: () => true,
+      size: 0,
+    });
+    readJsonMock.mockImplementation(async (filePath: string) => {
+      if (filePath.includes("broken-recording")) {
+        throw new Error("Unexpected token in JSON");
+      }
+      return { started: "2024-01-02T02:00:00.000Z", name: "Healthy" };
+    });
+
+    const history = await import("./history");
+    const result = await history.listRecordings();
+
+    expect(Object.keys(result)).toEqual(["2024-1-2_2-0-0"]);
+    expect(result["2024-1-2_2-0-0"]).toEqual(
+      expect.objectContaining({ name: "Healthy" }),
+    );
+  });
+
   it("imports recordings and writes imported metadata", async () => {
     getDurationMock.mockResolvedValue(42);
 

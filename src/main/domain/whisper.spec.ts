@@ -151,7 +151,10 @@ describe("whisper", () => {
       const [url, init] = fetchMock.mock.calls[0];
       expect(url).toBe("http://localhost:9000/asr");
       expect(init.headers.Authorization).toBe("Bearer secret");
-      expect(JSON.parse(init.body).options.model).toBe("ggml-base-q5_1");
+      const payload = JSON.parse(init.body);
+      expect(payload.options.model).toBe("ggml-base-q5_1");
+      expect(payload.encoding).toBe("base64");
+      expect(payload.audio).toBe(Buffer.from("wav-bytes").toString("base64"));
       expect(writeFileSpy).toHaveBeenCalledWith(
         "/recordings/id/transcript.json",
         expect.stringContaining("Hello world"),

@@ -4,6 +4,7 @@ const {
   dialogMock,
   getMainWindowMock,
   getSettingsMock,
+  getStatusMock,
   getUpcomingMeetingsMock,
   getStateMock,
   listRecordingsMock,
@@ -14,6 +15,7 @@ const {
   dialogMock: vi.fn(),
   getMainWindowMock: vi.fn(),
   getSettingsMock: vi.fn(),
+  getStatusMock: vi.fn(),
   getUpcomingMeetingsMock: vi.fn(),
   getStateMock: vi.fn(),
   listRecordingsMock: vi.fn(),
@@ -36,6 +38,7 @@ vi.mock("./settings", () => ({
 
 vi.mock("./outlook", () => ({
   getUpcomingMeetings: getUpcomingMeetingsMock,
+  getStatus: getStatusMock,
 }));
 
 vi.mock("./recorder-ipc", () => ({
@@ -93,6 +96,14 @@ describe("calendar-scheduler", () => {
     sendEventMock.mockReset();
     getSettingsMock.mockResolvedValue({ calendar: calendarSettings() });
     getUpcomingMeetingsMock.mockResolvedValue([meeting]);
+    getStatusMock.mockResolvedValue({
+      enabled: true,
+      clientIdConfigured: true,
+      signedIn: true,
+      account: null,
+      deviceCodeMessage: null,
+      error: null,
+    });
     getStateMock.mockReturnValue({
       isRecording: false,
       isPaused: false,
@@ -235,6 +246,40 @@ describe("calendar-scheduler", () => {
     await expect(scheduler.checkCalendarAndPrompt()).resolves.toBeUndefined();
     expect(logWarnMock).toHaveBeenCalled();
     expect(sendEventMock).not.toHaveBeenCalled();
+  });
+
+  it("stays quiet without polling while signed out", async () => {
+    getStatusMock.mockResolvedValue({
+      enabled: true,
+      clientIdConfigured: true,
+      signedIn: false,
+      account: null,
+      deviceCodeMessage: null,
+      error: null,
+    });
+    const scheduler = await import("./calendar-scheduler");
+
+    await scheduler.checkCalendarAndPrompt();
+
+    expect(getUpcomingMeetingsMock).not.toHaveBeenCalled();
+    expect(logWarnMock).not.toHaveBeenCalled();
+    expect(sendEventMock).not.toHaveBeenCalled();
+  });
+
+  it("coerces numeric settings saved as strings", async () => {
+    getSettingsMock.mockResolvedValue({
+      calendar: calendarSettings({
+        promptLeadMinutes: "2",
+        lateJoinGraceMinutes: "5",
+        pollIntervalSeconds: "60",
+        startBehavior: "auto",
+      }),
+    });
+    const scheduler = await import("./calendar-scheduler");
+
+    await scheduler.checkCalendarAndPrompt();
+
+    expect(sendEventMock).toHaveBeenCalledTimes(1);
   });
 
   it("starts and stops the polling loop from settings", async () => {

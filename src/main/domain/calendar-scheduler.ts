@@ -12,6 +12,11 @@ let promptedEventIds = new Set<string>();
 
 const minPollIntervalSeconds = 15;
 
+const toNonNegativeNumber = (value: unknown, fallback: number) => {
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+};
+
 const toTimeInputValue = (date: Date) => {
   const hours = `${date.getHours()}`.padStart(2, "0");
   const minutes = `${date.getMinutes()}`.padStart(2, "0");
@@ -140,13 +145,19 @@ export const checkCalendarAndPrompt = async () => {
     return;
   }
 
+  // Stay quiet (no log spam per poll) while not signed in or unconfigured.
+  const status = await outlook.getStatus().catch(() => null);
+  if (!status?.clientIdConfigured || !status?.signedIn) {
+    return;
+  }
+
   let meetings: outlook.OutlookMeeting[];
   try {
     meetings = await findCandidateMeetings(
       new Date(),
-      calendar.promptLeadMinutes,
-      calendar.lateJoinGraceMinutes,
-      Math.max(calendar.pollIntervalSeconds, minPollIntervalSeconds),
+      toNonNegativeNumber(calendar.promptLeadMinutes, 2),
+      toNonNegativeNumber(calendar.lateJoinGraceMinutes, 5),
+      toNonNegativeNumber(calendar.pollIntervalSeconds, 60),
     );
   } catch (e) {
     log.warn("Calendar poll failed", e);
@@ -172,7 +183,10 @@ export const syncFromSettings = async () => {
   }
 
   const intervalMs =
-    Math.max(calendar.pollIntervalSeconds, minPollIntervalSeconds) * 1000;
+    Math.max(
+      toNonNegativeNumber(calendar.pollIntervalSeconds, 60),
+      minPollIntervalSeconds,
+    ) * 1000;
   timer = setInterval(() => {
     checkCalendarAndPrompt().catch((e) => log.warn("Calendar check failed", e));
   }, intervalMs);
