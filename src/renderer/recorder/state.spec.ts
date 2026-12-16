@@ -7,19 +7,10 @@ const {
   discardStreamMock,
   saveRecordingMock,
 } = vi.hoisted(() => ({
-  appendChunkMock: vi.fn(
-    async (_key: string, _stream: string, _chunk: Uint8Array) => undefined,
-  ),
-  beginStreamMock: vi.fn(
-    async (_key: string, _started: string, _streams: unknown) => undefined,
-  ),
-  discardStreamMock: vi.fn(async (_key: string) => undefined),
-  saveRecordingMock: vi.fn(
-    async (_recording: {
-      key: string;
-      meta: { started: string; name?: string };
-    }) => "recording-id",
-  ),
+  appendChunkMock: vi.fn(async () => undefined),
+  beginStreamMock: vi.fn(async () => undefined),
+  discardStreamMock: vi.fn(async () => undefined),
+  saveRecordingMock: vi.fn(async () => "recording-id"),
 }));
 
 vi.mock("../api", () => ({
@@ -47,6 +38,14 @@ vi.mock("../api", () => ({
 
 type DataAvailableListener = (event: { data: Blob }) => void;
 
+const recorders = new Map<string, FakeMediaRecorder>();
+
+type BeginRecordingStreamCall = [string, string, { mic: boolean; screen: boolean }];
+type AppendChunkCall = [string, string, Uint8Array];
+type SaveRecordingCall = [
+  { key: string; meta: { started: string; name?: string } },
+];
+
 /**
  * Minimal MediaRecorder double. Mirrors the platform contract that matters
  * here: the final `dataavailable` event is emitted asynchronously after
@@ -56,18 +55,14 @@ class FakeMediaRecorder {
   static instances: FakeMediaRecorder[] = [];
 
   state = "inactive";
-
   timeslice: number | undefined;
-
   ondataavailable: DataAvailableListener | null = null;
-
   private stopListeners: Array<() => void> = [];
 
-  constructor(
-    private readonly label: string,
-    private readonly emit: (data: Blob) => void,
-  ) {
+  constructor() {
+    const label = FakeMediaRecorder.instances.length === 0 ? "screen" : "mic";
     FakeMediaRecorder.instances.push(this);
+    recorders.set(label, this);
   }
 
   start(timeslice?: number) {
@@ -79,52 +74,52 @@ class FakeMediaRecorder {
     if (this.state === "inactive") return;
     this.state = "inactive";
     setTimeout(() => {
-      this.emit(new Blob([`${this.label}-final`]));
+      this.emit(new Blob([`${this.label()}-final`]));
       const listeners = [...this.stopListeners];
       this.stopListeners = [];
       listeners.forEach((listener) => listener());
     }, 0);
   }
 
-  addEventListener(_type: "stop", listener: () => void) {
-    this.stopListeners.push(listener);
+  addEventListener(...args: unknown[]) {
+    const listener = args.find((arg) => typeof arg === "function");
+    if (typeof listener === "function") {
+      this.stopListeners.push(listener as () => void);
+    }
   }
 
   emitChunk(text: string) {
     this.ondataavailable?.({ data: new Blob([text]) });
   }
+
+  private label() {
+    for (const [name, instance] of recorders.entries()) {
+      if (instance === this) {
+        return name;
+      }
+    }
+    return "recorder";
+  }
+
+  private emit(data: Blob) {
+    this.ondataavailable?.({ data });
+  }
 }
 
-const textToBytes = (text: string) =>
-  Array.from(new TextEncoder().encode(text));
+const textToBytes = (text: string) => Array.from(new TextEncoder().encode(text));
 
 describe("recorder streaming state", () => {
-  let recorders: Map<string, FakeMediaRecorder>;
-
   beforeEach(async () => {
     vi.clearAllMocks();
     FakeMediaRecorder.instances.length = 0;
-    recorders = new Map();
+    recorders.clear();
 
-    (globalThis as any).MediaRecorder = class {
-      constructor(_stream: unknown, _options: unknown) {
-        const label = recorders.has("screen") ? "mic" : "screen";
-        const recorder = new FakeMediaRecorder(label, (data) => {
-          // Route chunks (including the final one) to the recorder's handler,
-          // exactly like the platform does.
-          recorder.ondataavailable?.({ data });
-        });
-        recorders.set(label, recorder);
-        return recorder;
-      }
-    };
+    (globalThis as any).MediaRecorder = FakeMediaRecorder;
 
     Object.defineProperty(navigator, "mediaDevices", {
       configurable: true,
       value: {
-        enumerateDevices: async () => [
-          { kind: "audioinput", deviceId: "mic-1" },
-        ],
+        enumerateDevices: async () => [{ kind: "audioinput", deviceId: "mic-1" }],
         getUserMedia: async () => ({
           getVideoTracks: () => [{ label: "video" }],
           removeTrack: () => {},
@@ -149,11 +144,10 @@ describe("recorder streaming state", () => {
     await startBothTracks();
 
     expect(beginStreamMock).toHaveBeenCalledTimes(1);
-    expect(beginStreamMock).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.any(String),
-      { mic: true, screen: true },
-    );
+    const beginCall = (
+      beginStreamMock.mock.calls as unknown as BeginRecordingStreamCall[]
+    )[0];
+    expect(beginCall[2]).toEqual({ mic: true, screen: true });
 
     const screenRecorder = recorders.get("screen");
     const micRecorder = recorders.get("mic");
@@ -174,9 +168,9 @@ describe("recorder streaming state", () => {
     // Final chunks are emitted asynchronously on stop() and must be
     // persisted before saveRecording moves the staged files.
     expect(appendChunkMock).toHaveBeenCalledTimes(5);
-    const appendedBytes = appendChunkMock.mock.calls.map((call) =>
-      Array.from(call[2] as Uint8Array),
-    );
+    const appendedBytes = (
+      appendChunkMock.mock.calls as unknown as AppendChunkCall[]
+    ).map((call) => Array.from(call[2]));
     expect(appendedBytes).toContainEqual(textToBytes("screen-1"));
     expect(appendedBytes).toContainEqual(textToBytes("mic-1"));
     expect(appendedBytes).toContainEqual(textToBytes("mic-2"));
@@ -191,9 +185,11 @@ describe("recorder streaming state", () => {
       lastAppendOrder,
     );
 
-    const { key, meta } = saveRecordingMock.mock.calls[0][0];
-    expect(key).toBe(beginStreamMock.mock.calls[0][0]);
-    expect(meta.started).toBe(beginStreamMock.mock.calls[0][1]);
+    const saveCall = (
+      saveRecordingMock.mock.calls as unknown as SaveRecordingCall[]
+    )[0];
+    expect(saveCall[0].key).toBe(beginCall[0]);
+    expect(saveCall[0].meta.started).toBe(beginCall[1]);
   });
 
   it("does not save and discards the staging folder on abort", async () => {
@@ -205,9 +201,9 @@ describe("recorder streaming state", () => {
     });
 
     expect(discardStreamMock).toHaveBeenCalledTimes(1);
-    expect(discardStreamMock.mock.calls[0][0]).toBe(
-      beginStreamMock.mock.calls[0][0],
-    );
+    expect(
+      (discardStreamMock.mock.calls as unknown as [string][])[0][0],
+    ).toBe((beginStreamMock.mock.calls as unknown as [string][])[0][0]);
     expect(saveRecordingMock).not.toHaveBeenCalled();
   });
 
