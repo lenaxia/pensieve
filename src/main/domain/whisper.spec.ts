@@ -11,6 +11,14 @@ vi.mock("electron", () => ({
   shell: { openExternal: vi.fn() },
 }));
 
+// The real whisper.ts resolves bundled-vs-system whisper at module load and
+// reads process.resourcesPath (Electron-only) on win32; pin the platform so
+// the spec runs identically on every CI OS.
+vi.mock("os", () => ({
+  default: { platform: () => "linux" },
+  platform: () => "linux",
+}));
+
 vi.mock("electron-log/main", () => ({
   default: { info: vi.fn(), warn: vi.fn(), error: logErrorMock },
 }));
